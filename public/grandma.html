@@ -49,7 +49,7 @@
   const guardian = document.querySelector('#guardian');
   if(location.port==='3011')guardian.hidden=true;
   let ws, audio, current, timer, bell;
-  ElfWave(document.querySelector('#wave'), () => audio ? 1 : current ? .7 : .12);
+  ElfWave(document.querySelector('#wave'), () => audio ? (audio.speaking() ? 1 : .4) : current ? .7 : .12);
   function show(label,text,tone=''){
     state.textContent=label;
     status.textContent=text;
@@ -123,6 +123,7 @@
       });
       if(current!==call || socket.readyState!==1) return mic.stop();
       audio=mic;
+      audio.setLive(true);
       socket.send(JSON.stringify({type:'answer',callId:call.callId}));
       answer.style.display='none';
       hang.textContent='Hang up';

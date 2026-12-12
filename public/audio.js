@@ -36,15 +36,19 @@ window.ElfAudio = (() => {
     silent.connect(ctx.destination);
 
     let muted = false;
+    let live = false; // true on a person-to-person call, where low delay matters
     let nextTime = 0;
     let carry = null;
     const playing = new Set();
     const remainingMs = () => Math.max(0, (nextTime - ctx.currentTime) * 1000);
 
-    // While the other side is speaking we send silence, so a speakerphone
-    // does not feed the elf its own voice. Add ?duplex=1 to turn this off.
+    // While the other side is audibly speaking we send silence, so a
+    // speakerphone does not feed their voice back to them. Quiet audio (a
+    // silent line, room hiss) does not close the gate. ?duplex=1 turns it off.
     const gate = !new URLSearchParams(location.search).has('duplex');
-    let quietUntil = 0;
+    const LOUD = 0.02;
+    let loudUntil = 0; // on the audio clock: when the last audible chunk ends
+    const speaking = () => ctx.currentTime < loudUntil + 0.25;
 
     const ratio = ctx.sampleRate / RATE;
     let pending = new Float32Array(0);
@@ -56,9 +60,7 @@ window.ElfAudio = (() => {
       const needed = Math.ceil(CHUNK * ratio) + 1;
       while (pending.length >= needed) {
         const out = new Int16Array(CHUNK);
-        const speaking = remainingMs() > 0;
-        if (speaking) quietUntil = performance.now() + 250;
-        const silence = muted || (gate && (speaking || performance.now() < quietUntil));
+        const silence = muted || (gate && speaking());
         if (!silence) {
           for (let i = 0; i < CHUNK; i++) {
             const p = i * ratio;
@@ -89,13 +91,20 @@ window.ElfAudio = (() => {
       const pcm = new Int16Array(bytes.buffer, bytes.byteOffset, bytes.length / 2);
       const buffer = ctx.createBuffer(1, pcm.length, RATE);
       const channel = buffer.getChannelData(0);
-      for (let i = 0; i < pcm.length; i++) channel[i] = pcm[i] / 32768;
+      // On a live call, drop a chunk rather than let playback fall far behind.
+      if (live && nextTime > ctx.currentTime + 0.4) return;
+      let energy = 0;
+      for (let i = 0; i < pcm.length; i++) {
+        channel[i] = pcm[i] / 32768;
+        energy += channel[i] * channel[i];
+      }
       const node = ctx.createBufferSource();
       node.buffer = buffer;
       node.connect(ctx.destination);
       if (nextTime < ctx.currentTime + 0.06) nextTime = ctx.currentTime + 0.06;
       node.start(nextTime);
       nextTime += buffer.duration;
+      if (Math.sqrt(energy / pcm.length) > LOUD) loudUntil = nextTime;
       playing.add(node);
       node.onended = () => playing.delete(node);
     }
@@ -108,6 +117,7 @@ window.ElfAudio = (() => {
       });
       playing.clear();
       nextTime = 0;
+      loudUntil = 0;
       carry = null;
     }
 
@@ -128,7 +138,11 @@ window.ElfAudio = (() => {
       ctx.close();
     }
 
-    return { play, clear, remainingMs, beep, stop, setMuted: (value) => (muted = value) };
+    return {
+      play, clear, remainingMs, speaking, beep, stop,
+      setMuted: (value) => (muted = value),
+      setLive: (value) => (live = value),
+    };
   }
 
   return { start };
