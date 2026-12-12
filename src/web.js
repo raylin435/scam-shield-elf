@@ -5,6 +5,7 @@
 import { Call } from './call.js';
 
 const MAX_WEB_CALLS = 6;
+const RING_MS = Number(process.env.RING_MS) || 30_000;
 const AUDIO_FORMAT = { type: 'audio/pcm', rate: 24000 };
 
 export function registerWebCalls(app, { bus, xaiUrl }) {
@@ -17,7 +18,9 @@ export function registerWebCalls(app, { bus, xaiUrl }) {
   };
 
   function unbridge(socket, reason) {
+    clearTimeout(socket.ringTimer);
     const peer = socket.peer;
+    if (peer) clearTimeout(peer.ringTimer);
     socket.peer = null;
     socket.bridged = false;
     if (!peer) return;
@@ -55,7 +58,9 @@ export function registerWebCalls(app, { bus, xaiUrl }) {
       transfer: () => {
         const grandma = [...grandmas].find((g) => !g.busy && g.readyState === 1);
         if (!grandma) {
-          json(socket, { type: 'end', outcome: 'connected', text: 'Safe word verified. Grandma\'s phone is ringing.' });
+          bus.publish({ type: 'error', callId, message: "Grandma's phone is off: open /grandma and tap Switch on" });
+          json(socket, { type: 'end', outcome: 'declined', text: 'Safe word verified, but Grandma\'s phone is switched off. Try again in a minute.' });
+          setTimeout(() => socket.close(), 500);
           return;
         }
         grandma.busy = true;
@@ -63,6 +68,12 @@ export function registerWebCalls(app, { bus, xaiUrl }) {
         socket.peer = grandma;
         json(grandma, { type: 'ring' });
         json(socket, { type: 'status', state: 'ringing', text: 'Safe word verified. Ringing Grandma…' });
+        socket.ringTimer = setTimeout(() => {
+          if (socket.bridged) return;
+          unbridge(socket, 'Missed call.');
+          json(socket, { type: 'end', outcome: 'declined', text: 'Grandma did not pick up. Try again in a minute.' });
+          setTimeout(() => socket.close(), 500);
+        }, RING_MS);
       },
       hangUp: (outcome) => {
         const text =
@@ -122,6 +133,7 @@ export function registerWebCalls(app, { bus, xaiUrl }) {
         return;
       }
       if (msg.type === 'answer' && socket.peer) {
+        clearTimeout(socket.peer.ringTimer);
         socket.bridged = true;
         socket.peer.bridged = true;
         json(socket.peer, { type: 'status', state: 'bridged', text: 'You are talking to Grandma.' });

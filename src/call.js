@@ -13,6 +13,7 @@
 import WebSocket from 'ws';
 import { INSTRUCTIONS, TOOLS, VOICE } from './elf.js';
 import { checkSafeWord, redact, xaiHeaders } from './vault.js';
+import { ELF_PITCH, ELF_SPEED, pitchShifter } from './voice.js';
 
 const MAX_ATTEMPTS = 2;
 const MAX_CALL_MS = 150_000;
@@ -27,6 +28,7 @@ export class Call {
     this.final = null;
     this.lastAudioAt = 0;
     this.closed = false;
+    this.voice = pitchShifter(line.format.type);
   }
 
   emit(type, data = {}) {
@@ -47,6 +49,7 @@ export class Call {
           output: { format: this.line.format },
         },
       };
+      if (ELF_PITCH > 1) session.audio.output.speed = ELF_SPEED;
       if (process.env.XAI_TRANSCRIBE_MODEL) {
         session.audio.input.transcription = { model: process.env.XAI_TRANSCRIBE_MODEL };
       }
@@ -108,11 +111,17 @@ export class Call {
         if (!event.delta) break;
         this.lastAudioAt = Date.now();
         if (this.final) this.final.heardAudio = true;
-        this.line.sendAudio(event.delta);
+        {
+          const audio = this.voice.push(event.delta);
+          if (audio) this.line.sendAudio(audio);
+        }
         break;
       case 'input_audio_buffer.speech_started':
         // Caller started talking: drop whatever the elf still had queued.
-        if (!this.final) this.line.clear();
+        if (!this.final) {
+          this.line.clear();
+          this.voice.reset();
+        }
         break;
       case 'response.output_audio_transcript.done':
       case 'response.audio_transcript.done':
@@ -161,9 +170,14 @@ export class Call {
         }
         this.attempts += 1;
         const match = checkSafeWord(args.phrase);
-        if (match) this.verified = true;
         const left = MAX_ATTEMPTS - this.attempts;
         this.emit('verify', { match, attempt: this.attempts, attemptsLeft: left });
+        if (match) {
+          // The server connects a verified caller itself, so the transfer does
+          // not depend on Grok remembering to call connect_to_grandma.
+          this.verified = true;
+          this.finish('transfer', 'safe word verified');
+        }
         return { result: match ? { match: true } : { match: false, attempts_left: left }, speak: true };
       }
       case 'connect_to_grandma': {

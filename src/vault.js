@@ -119,7 +119,12 @@ async function twilioCall(callSid, form) {
 // Hands the caller to Grandma's real phone. The number goes from 1Password to
 // Twilio and nowhere else.
 export function connectCallerToGrandma(callSid) {
-  const twiml = `<Response><Dial answerOnBridge="true">${need('GRANDMA_PHONE')}</Dial></Response>`;
+  // The <Say> runs only if the dial fails or Grandma does not answer, so the
+  // caller hears why instead of a silent hang-up. A trial Twilio account can
+  // only dial numbers verified on that account.
+  const twiml =
+    `<Response><Dial answerOnBridge="true" timeout="25">${need('GRANDMA_PHONE')}</Dial>` +
+    '<Say>Grandma could not come to the phone. Please try again in a minute.</Say></Response>';
   return twilioCall(callSid, { Twiml: twiml });
 }
 

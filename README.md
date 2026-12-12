@@ -19,6 +19,8 @@ Both use the same elf, the same tools and the same 1Password check.
 4. Grok calls `verify_safe_word` with what the caller said. The server compares it with the value from 1Password and answers only "match" or "no match".
 5. On a match the server connects the caller to Grandma (her `/grandma` page, or her real phone through Twilio). Otherwise Grok roasts the caller and hangs up.
 
+For browser calls, the `/grandma` page must be open with **Switch on Grandma's phone** tapped before the call; the dashboard says "Grandma's phone is on" when it is. If it is off, or she does not answer within 30 seconds, the caller is told so. On a trial Twilio account the phone line can only ring numbers verified on that account.
+
 Grok has four tools: `verify_safe_word`, `connect_to_grandma`, `report_scam`, `end_call`. `connect_to_grandma` is refused by the server unless the safe word matched on that call, so talking Grok round does not open the door.
 
 ## Developer tools used
@@ -58,6 +60,19 @@ Needs Node 20 or later, the 1Password app and CLI, an xAI API key and a tunnel (
 4. Start a tunnel to port 3000, for example `cloudflared tunnel --url http://localhost:3000`.
 5. Open `https://<tunnel-host>/` for the live dashboard and scan its QR code to call from a phone. Open `https://<tunnel-host>/grandma` on another device to be Grandma.
 6. Optional phone line: set the Twilio number's voice webhook to `https://<tunnel-host>/voice` (HTTP POST), or run `node scripts/set-webhook.js https://<tunnel-host>` through `op run`.
+
+## The elf's voice
+
+Grok's voices are adult voices, so the server raises the pitch: it asks Grok to speak slower (`audio.output.speed`) and plays the audio back faster by the same factor, which keeps a normal pace with a higher voice. Both can be set in the 1Password Environment or on the command line:
+
+- `ELF_VOICE`: the Grok voice (default `rex`).
+- `ELF_PITCH`: how much higher, from `1` (off) to `1.43` (default `1.3`).
+
+To hear the options, render the greeting in several voices into `voice-samples/`:
+
+```bash
+op run --environment <environment-id> -- node scripts/voice-audition.js rex leo sal eve
+```
 
 ## Test it without any accounts
 
