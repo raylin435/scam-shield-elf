@@ -10,7 +10,7 @@ export function localRequest(req) {
     !req.headers['x-forwarded-host'] && !req.headers['x-forwarded-for'];
 }
 
-export function familyRoutes(app, getPublicHost, file = '.family-keys.json', matcher=null) {
+export function familyRoutes(app, getPublicHost, file = '.family-keys.json', matcher=null, voiceRequired=false) {
   let keys = [];
   if (file) {
     try { keys = JSON.parse(readFileSync(file, 'utf8')); }
@@ -18,7 +18,7 @@ export function familyRoutes(app, getPublicHost, file = '.family-keys.json', mat
   }
   function save(next) {
     if (file) {
-      writeFileSync(file + '.tmp', JSON.stringify(next), {mode:0o600});
+      writeFileSync(file + '.tmp', JSON.stringify(next.filter(k=>!k.profile)), {mode:0o600});
       renameSync(file + '.tmp', file);
     }
     keys = next;
@@ -34,17 +34,17 @@ export function familyRoutes(app, getPublicHost, file = '.family-keys.json', mat
     for (const [token,i] of invites) if(i.until<=Date.now()) invites.delete(token);
     if(action==='invite') {
       if(typeof name!=='string'||!name.trim()||name.length>36||/[\p{Cc}\p{Cf}]/u.test(name)) return reply.code(400).send({});
-      if(matcher && !voice)return reply.code(400).send({});
+      if(voiceRequired && !voice)return reply.code(400).send({});
       if(voice && (!matcher || !origin.startsWith('http://localhost:')))return reply.code(400).send({});
       const token=randomBytes(32).toString('base64url');
       invites.clear();
       invites.set(token,{name:name.trim(),origin,voice:!!voice,until:Date.now()+300000});
       const url=origin+'/call#invite='+token;
-      return {url,qr:await QRCode.toDataURL(url,{width:240,margin:3})};
+      return {url,local:origin.startsWith("http:"),qr:await QRCode.toDataURL(url,{width:240,margin:3})};
     }
     if(action==='cancel') invites.clear();
     if(action==='revoke') save(keys.filter(k=>k.member!==id));
-    return {remote, voiceEnabled:!!matcher, pending:invites.size>0, members:keys.map(({member,name,rpID,profile})=>({member,name,rpID,voice:!!profile}))};
+    return {remote, voiceEnabled:!!matcher, voiceRequired, pending:invites.size>0, members:keys.map(({member,name,rpID,profile})=>({member,name,rpID,voice:!!profile}))};
   });
 
   // Each socket owns exactly one ceremony. Public keys never grant admission by themselves.

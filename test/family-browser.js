@@ -23,13 +23,26 @@ try{
     const get=navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices);
     navigator.mediaDevices.getUserMedia=async opts=>{const stream=await get(opts);mics.push(...stream.getTracks());return stream};
   });
+  await ctx.addInitScript(()=>{
+    window.receivedAudio=false;
+    const open = WebSocket.prototype.addEventListener;
+    window.WebSocket=class extends WebSocket {
+      constructor(...args){
+        super(...args);
+        open.call(this,'message',event=>{
+          if(event.data instanceof ArrayBuffer && event.data.byteLength===1920)
+            window.receivedAudio=true;
+        });
+      }
+    };
+  });
   await g.goto(base+'/grandma');
   await g.getByText('Waiting for a family call.').waitFor();
   await admin.goto(base);
   await admin.fill('#memberName','Robin');
   if(voice)await admin.locator('#voice:checked').waitFor();
   await admin.click('#inviteForm button');
-  await admin.locator('#inviteQR').waitFor();
+  await admin.locator('#inviteLink').waitFor();
   const url=await admin.locator('#inviteLink').getAttribute('href');
   await c.goto(url);
   const click=name=>c.locator('#family').filter({hasText:name}).click();
@@ -52,6 +65,7 @@ try{
   assert.equal(await g.evaluate(()=>mics.length),0);
   await g.click('#answer');
   await c.getByText('You are talking to Grandma.').waitFor();
+  await Promise.all([c,g].map(page=>page.waitForFunction(()=>window.receivedAudio)));
   await g.click('#hang');
   await c.getByText('Grandma hung up.').waitFor();
   assert(await g.evaluate(()=>mics.length===1 && mics[0].readyState==='ended'));

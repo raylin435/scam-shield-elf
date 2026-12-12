@@ -9,4 +9,7 @@ const matcher=voiceMatcher(randomBytes(32).toString('hex'));
 const app=await buildApp({dryRun:true,quiet:true,matcher,familyOnly:true});
 await app.listen({host:'127.0.0.1',port:3011});
 console.log('Private session at http://localhost:3011');
-execFile('open',['http://localhost:3011/grandma','http://localhost:3011/']);
+for (const url of ['http://localhost:3011/grandma','http://localhost:3011/']) {
+  const opener = {darwin:'open',win32:'explorer.exe'}[process.platform] || 'xdg-open';
+  execFile(opener,[url],error=>{ if(error) console.log('Open '+url); });
+}

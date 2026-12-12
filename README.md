@@ -2,13 +2,31 @@
 
 Only an enrolled family passkey can ring Grandma. Screened callers can talk to Jingle, but even a correct safe word cannot transfer a browser or Twilio call. Family calls bypass Grok and carry audio through the local server after Grandma answers.
 
-## Mac demo
+## Run the voice demo on your computer
+
+Install Node.js 22 or later, then run these commands in the repository.
+
+```sh
+npm ci
+npm run demo
+```
+
+The first launch downloads and checks a 27 MB speaker model. No API keys are needed. Open [Grandma’s phone](http://localhost:3011/grandma) and [the dashboard](http://localhost:3011/) if they don’t open automatically. Use a browser with passkey support.
+
+1. Enter your name under **Family passkeys**, select **Create private invite**, and click **Open invitation**.
+2. Create a fresh passkey. Select **Agree and speak**, allow the microphone and talk normally through the five-second countdown.
+3. Choose **Call with passkey** and verify with the same passkey. Repeat the voice check. Select **Ring Grandma**, switch to her tab and answer.
+4. To try a mismatch, verify your passkey again, then have a consenting teammate speak instead. A failed check stops before ringing.
+
+## Full Mac demo
 
 1. Install Node 22+, Chrome or Safari, cloudflared, and 1Password CLI with desktop integration. Run `npm ci`. Import `scam-shield.env.template` into the 1Password Environment named `scam-shield` and fill in its values.
 2. Double-click **Grandma.command** and approve the 1Password prompt. Keep Terminal and [Grandma’s phone](http://localhost:3010/grandma) open. The launcher opens Grok Bot and starts a temporary caller-only tunnel. Browsers may silence ringing until the first interaction.
 3. Open the [private dashboard](http://localhost:3010/). Wait for the phone link. Enter a name under **Family passkeys**, then select **Create private invite**. Show the private QR only to the intended person. Whoever redeems it first can use that name. Each new invitation cancels the previous one and expires in five minutes.
 4. On the phone, scan the invitation, create the passkey and select 1Password if desired. Then choose **Call with passkey**, **Verify passkey**, and **Ring Grandma**. Grandma taps **Answer** and allows microphone access. Subsequent calls use the ordinary QR on the dashboard.
-5. Revoke access on the dashboard to prevent future logins. Public keys and labels live in the ignored local `.family-keys.json`. A new tunnel hostname requires new enrollment. For same-Mac testing choose **On this Mac** and use localhost.
+5. Revoke access on the dashboard to prevent future logins. Public keys and labels live in the ignored local `.family-keys.json`. A new tunnel hostname requires new enrollment. For same-Mac testing choose **On this computer** and use localhost.
+
+For voice checks in the full app, run `npm run setup:voice` before launching, then check **Require voice match too** when inviting a member. This selects local enrollment. Voice-required credentials expire when the server exits. Existing passkey-only credentials remain separate and valid unless revoked. Phone links support passkeys only.
 
 Keep the dashboard private. The public link permits anyone with the URL to use billable voice screening. Only expose the limited proxy in `scripts/phone-link.js`. Call audio is relayed by the proxy and server, without end-to-end encryption. Keep the Mac account trusted and locked when unattended.
 
@@ -18,7 +36,7 @@ Double-click **Voice-Local.command**. This separate localhost-only session opens
 
 The sample is compared by cosine similarity with an experimental threshold of 0.65. This is not a liveness test. Replays or cloned voices may match, and different microphones can cause false rejections. No real-speaker accuracy testing has been performed.
 
-For a new checkout, put [the speaker model](https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_speech_campplus_sv_zh-cn_16k-common.onnx) at `.models/speaker.onnx` (SHA-256 `e6af4d4c444f3dab01d991bb9b7d5af98eb979e329f6c8880a19d5553561ed25`). The model is already present on the demo Mac.
+The setup script puts [the speaker model](https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_speech_campplus_sv_zh-cn_16k-common.onnx) at `.models/speaker.onnx` (SHA-256 `e6af4d4c444f3dab01d991bb9b7d5af98eb979e329f6c8880a19d5553561ed25`).
 
 ## Developer tools used
 

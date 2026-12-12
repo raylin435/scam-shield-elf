@@ -1,6 +1,8 @@
 // Web server: the dashboard, browser calls, Twilio's webhook and audio stream.
 
 import crypto from 'node:crypto';
+import { existsSync } from 'node:fs';
+import { voiceMatcher } from './voice.js';
 import { readFile } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import Fastify from 'fastify';
@@ -126,7 +128,11 @@ export async function buildApp(options = {}) {
   });
 
   // ----- browser calls -----
-  const authenticate = familyRoutes(app, phoneHost, options.familyFile ?? (dryRun ? null : undefined), options.matcher);
+  // Encrypted voice profiles live only for this process, including in the full app.
+  const matcher = options.matcher ?? (!dryRun && existsSync('.models/speaker.onnx')
+    ? voiceMatcher(crypto.randomBytes(32).toString('hex')) : null);
+  const authenticate = familyRoutes(app, phoneHost, options.familyFile ?? (dryRun ? null : undefined),
+    matcher, !!options.familyOnly);
   registerWebCalls(app, { bus, xaiUrl, authenticate });
 
   // ----- phone calls through Twilio -----

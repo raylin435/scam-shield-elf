@@ -5,6 +5,8 @@
   "type": "module",
   "description": "An elf that answers Grandma's phone, checks the family safe word held in 1Password, and roasts scammers with Grok.",
   "scripts": {
+    "setup:voice": "node scripts/setup-voice.js",
+    "demo": "npm run setup:voice && node scripts/local-voice.js",
     "test:browser": "node test/family-browser.js",
     "test:voice": "node test/family-browser.js --voice",
     "start": "node src/server.js",

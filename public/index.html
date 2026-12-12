@@ -85,8 +85,8 @@
     <form id="inviteForm">
       <input id="memberName" required maxlength="36" placeholder="Family member’s name" aria-label="Family member’s name" style="padding:12px;font-size:16px">
       <button class="btn dark">Create private invite</button>
-      <label><input type="checkbox" id="localOnly"> On this Mac</label>
-      <label id="voiceLabel" hidden><input type="checkbox" id="voice"> Require voice match too (Mac only, experimental)</label>
+      <label><input type="checkbox" id="localOnly"> On this computer</label>
+      <label id="voiceLabel" hidden><input type="checkbox" id="voice"> Require voice match too (this computer only, session expires on exit)</label>
     </form>
     <p id="adminNote" role="status"></p>
     <div id="invitation" hidden>
@@ -148,20 +148,20 @@
       if(!res.ok)throw Error();
       const result=await res.json();
       if(action==='invite'){
+        $('inviteQR').hidden=result.local;
         $('inviteQR').src=result.qr;
         $('inviteLink').href=result.url;
         $('invitation').hidden=false;
         return;
       }
       $('voiceLabel').hidden=!result.voiceEnabled;
-      if(result.voiceEnabled){
+      if(result.voiceRequired){
         $('guardian').closest('section').hidden=true;
-        $('inviteQR').style.display='none';
         $('voice').checked=$('voice').disabled=true;
         $('localOnly').checked=$('localOnly').disabled=true;
-        $('verdictsub').textContent='Private voice experiment · Session only · Passkey and voice required';
+        $('verdictsub').textContent='Voice demo · Passkey and voice required · Enrollment expires on exit';
       }
-      $('adminNote').textContent=result.remote?'Phone invites use '+result.remote+'. A new tunnel requires new enrollment.':'Local invitations only. Use localhost on this Mac.';
+      $('adminNote').textContent=result.remote?'Phone invites use '+result.remote+'. A new tunnel requires new enrollment.':'Local invitations only. Use localhost on this computer.';
       if(!result.pending){
         $('invitation').hidden=true;
         $('inviteQR').removeAttribute('src');

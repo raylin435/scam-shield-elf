@@ -107,12 +107,13 @@
         });
       }
       if(msg.type==='voice'){
-        show('Speak for five seconds. Your Mac compares your voice locally and keeps an encrypted voiceprint in memory until exit. Do not say a secret.','','Voice check');
+        show('Speak for five seconds. This computer compares your voice locally and keeps an encrypted voiceprint in memory until exit. Do not say a secret.','','Voice check');
         next('Agree and speak',async()=>{
           let remaining=125;
-          show('Speak naturally for five seconds…','','Sampling');
+          show('Allow microphone access to start.','','Microphone');
           const mic=await ElfAudio.start(chunk=>{
-            if(ws!==socket || !remaining)return;
+            if(ws!==socket || socket.readyState!==1 || !remaining)return;
+            if(remaining%25===0)show('Speak naturally · '+remaining/25+' seconds left','','Recording');
             socket.send(chunk);
             if(!--remaining){mic.stop();audio=null;show('Checking voice…','','Processing');}
           });
