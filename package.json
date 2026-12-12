@@ -10,7 +10,7 @@
     "test:browser": "node test/family-browser.js",
     "test:voice": "node test/family-browser.js --voice",
     "start": "node src/server.js",
-    "test": "node test/selftest.js && node --test test/guardian.test.js"
+    "test": "node test/selftest.js"
   },
   "engines": {
     "node": ">=22"

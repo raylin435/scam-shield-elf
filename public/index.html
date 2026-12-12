@@ -96,12 +96,6 @@
     <div id="members"></div>
   </section>
   <section class="card">
-    <h2>Grok Bot Guardian</h2>
-    <div id="guardian" role="status">Checking webhook…</div>
-    <small>Private alerts · No audio or transcripts sent to the bot</small>
-  </section>
-
-  <section class="card">
     <h2>Naughty list</h2>
     <ul class="plain" id="naughty"><li class="empty">Nobody yet. Suspicious.</li></ul>
   </section>
@@ -156,7 +150,6 @@
       }
       $('voiceLabel').hidden=!result.voiceEnabled;
       if(result.voiceRequired){
-        $('guardian').closest('section').hidden=true;
         $('voice').checked=$('voice').disabled=true;
         $('localOnly').checked=$('localOnly').disabled=true;
         $('verdictsub').textContent='Voice demo · Passkey and voice required · Enrollment expires on exit';
@@ -221,13 +214,6 @@
       naughty.prepend(item);
       addRow('note bad', 'ELF', 'Added to the naughty list');
     },
-    guardian(e) {
-      const labels = { pending: 'Sending alert…', accepted: 'Webhook accepted',
-        failed: 'Delivery unconfirmed', limited: 'Alert rate limited' };
-      const node = $('guardian');
-      node.dataset.active = '1';
-      node.textContent = labels[e.state] + ' · ' + e.incidentId.slice(0, 8);
-    },
     verdict(e) {
       if (e.outcome === 'passkey_required') setVerdict('', 'Passkey required.', 'The safe word alone cannot ring Grandma.');
       else if (e.outcome === 'scam') { setVerdict('bad', 'Scam blocked.', 'Grandma\'s phone never rang.'); bump('scams'); }
@@ -242,10 +228,6 @@
     },
   };
 
-  fetch('/guardian-status').then(r => r.json()).then(({ configured }) => {
-    const node = $('guardian');
-    if (!node.dataset.active) node.textContent = configured ? 'Configured · Waiting for reports' : 'Webhook off';
-  });
   async function refreshPhoneLink() {
     const link = $('callurl'), image = $('phoneQR'), hint = $('phoneHint');
     try {

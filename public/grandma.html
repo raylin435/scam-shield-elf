@@ -34,7 +34,6 @@
     </div>
   </div>
   <div class="actions">
-    <p role="status" id="guardian">Checking Guardian…</p>
     <button id="answer" class="btn dark big">Answer</button>
     <button id="hang" class="btn danger big plain">Hang up</button>
   </div>
@@ -46,8 +45,6 @@
   const status = document.getElementById('status');
   const state = document.getElementById('state');
   const answer = document.querySelector('#answer'), hang = document.querySelector('#hang');
-  const guardian = document.querySelector('#guardian');
-  if(location.port==='3011')guardian.hidden=true;
   let ws, audio, current, timer, bell;
   ElfWave(document.querySelector('#wave'), () => audio ? (audio.speaking() ? 1 : .4) : current ? .7 : .12);
   function show(label,text,tone=''){
@@ -91,25 +88,17 @@
     ws.binaryType='arraybuffer';
     ws.onopen=()=>{
       idle();
-      fetch('/guardian-status').then(r=>r.json()).then(info=>{
-        guardian.textContent=info.configured?'Guardian · Grok Bot alerts configured':'Guardian alerts unavailable';
-      }).catch(()=>guardian.textContent='Guardian status unknown');
     };
     ws.onmessage=({data})=>{
       if(typeof data!=='string') return audio?.play(data);
       const msg=JSON.parse(data);
       if(msg.type==='idle') idle();
       if(msg.type==='ring') ring(msg);
-      if(msg.type==='guardian') guardian.textContent='Suspected scam · '+({
-        pending:'Alerting Grok Bot…',accepted:'Grok Bot accepted the alert',
-        failed:'Alert failed', limited:'Alert limit reached'
-      }[msg.state] || 'Flagged');
     };
     ws.onclose=event=>{
       idle();
       if(event.code===4001)return show('Paused','Another phone is open. Reload here to take over.');
       show('Offline','Reconnecting…');
-      guardian.textContent='Guardian disconnected';
       setTimeout(connect,2000);
     };
   }

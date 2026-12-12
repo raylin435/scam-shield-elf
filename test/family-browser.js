@@ -1,7 +1,7 @@
 import {chromium} from 'playwright-core';
 import assert from 'node:assert/strict';
 import {buildApp} from '../src/server.js';
-import {voiceMatcher} from '../src/voice.js';
+import {voiceMatcher} from '../src/voice-match.js';
 
 Object.assign(process.env,{XAI_API_KEY:'test',FAMILY_SAFE_WORD:'test',GRANDMA_PHONE:'test'});
 const voice=process.argv.includes('--voice');

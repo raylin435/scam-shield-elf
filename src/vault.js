@@ -167,22 +167,3 @@ export function isFromTwilio(url, params, signature) {
   const b = Buffer.from(signature);
   return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
-
-// Keep the bearer key inside this module. Never follow a webhook redirect.
-export function guardianSender() {
-  const url = process.env.GROK_BOT_WEBHOOK_URL;
-  const key = process.env.GROK_BOT_WEBHOOK_KEY;
-  if (!url || !key) return null;
-  try {
-    if (new URL(url).origin !== 'https://api2.cursor.sh') return null;
-  } catch { return null; }
-  return async (incident) => {
-    const response = await fetch(url, {
-      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(8000),
-      headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
-      body: JSON.stringify(incident),
-    });
-    await response.body?.cancel();
-    return response.status === 200;
-  };
-}

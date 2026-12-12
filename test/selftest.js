@@ -79,8 +79,7 @@ mock.on('connection', (ws) => {
 });
 
 // ----- real server, pretend Twilio -----
-const guardianAlerts = [];
-const app = await buildApp({ guardian: async event => { guardianAlerts.push(event); return true; }, dryRun: true, quiet: true, xaiUrl: `ws://127.0.0.1:${mock.address().port}` });
+const app = await buildApp({ dryRun: true, quiet: true, xaiUrl: `ws://127.0.0.1:${mock.address().port}` });
 await app.listen({ port: 0, host: '127.0.0.1' });
 const port = app.server.address().port;
 
@@ -120,8 +119,6 @@ async function placeCall(callSid, audio) {
 assert.equal(await placeCall('CA_scammer', 'U0NBTQ=='), 'scam');
 assert.equal(await placeCall('CA_family', 'RkFNSUxZ'), 'passkey_required');
 
-assert.equal(guardianAlerts.length, 0, 'phone calls do not trigger browser alerts');
-
 // Drive the actual browser endpoint through a tool call and dashboard event.
 const web = new WebSocket(`ws://127.0.0.1:${port}/web-call`);
 await new Promise((resolve, reject) => {
@@ -143,11 +140,6 @@ await new Promise((resolve, reject) => {
   });
 });
 web.close();
-assert.equal(guardianAlerts.length, 1);
-assert.equal(guardianAlerts[0].failedAttempts, 2);
-assert.deepEqual(guardianAlerts[0].tactics, ['urgency', 'gift cards']);
-assert(app.bus.history.some(e => e.type === 'guardian' && e.state === 'accepted'));
-
 // A stream without a ticket from /voice is refused.
 const stray = new WebSocket(`ws://127.0.0.1:${port}/media`);
 await new Promise((r) => stray.once('open', r));

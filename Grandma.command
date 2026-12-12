@@ -2,7 +2,6 @@
 set -eu
 cd "${0:A:h}"
 export PATH="/opt/homebrew/bin:/usr/local/bin:$PATH"
-open -g -a 'Grok Bot' || echo 'Grok Bot could not open. Check Guardian status.'
 base=http://localhost:3010
 function open_family_line() {
   until curl -fsS "$base/health" >/dev/null 2>&1; do sleep 1; done

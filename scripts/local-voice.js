@@ -1,7 +1,7 @@
 import {randomBytes} from 'node:crypto';
 import {execFile} from 'node:child_process';
 import {buildApp} from '../src/server.js';
-import {voiceMatcher} from '../src/voice.js';
+import {voiceMatcher} from '../src/voice-match.js';
 
 // No external credentials, tunnel, or persistent biometric storage in the lab.
 Object.assign(process.env,{XAI_API_KEY:'disabled',FAMILY_SAFE_WORD:'disabled',GRANDMA_PHONE:'disabled',PUBLIC_HOST:''});

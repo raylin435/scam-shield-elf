@@ -119,12 +119,6 @@ export function registerWebCalls(app, { bus, xaiUrl, authenticate }) {
     }).catch(()=>socket.close(1008));
   });
 
-  const stop = bus.subscribe(event => {
-    if (event.type === 'guardian') for (const line of grandmas)
-      json(line, {type:'guardian',state:event.state});
-  });
-  app.addHook('onClose',async () => stop());
-
   // ----- Grandma's phone -----
   app.get('/grandma-line', { websocket: true }, (socket,req) => {
     if (!localRequest(req) || req.headers.origin !== 'http://' + req.headers.host) return socket.close(1008);
