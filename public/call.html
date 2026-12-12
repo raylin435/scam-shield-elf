@@ -9,7 +9,12 @@
   .wrap { max-width: 560px; }
   .hero { padding: 20px 0 0; }
   .stage { min-height: 380px; display: flex; flex-direction: column; justify-content: flex-end; }
-  .mascot { position: relative; width: 150px; margin: 24px auto 0; }
+  .mascot { position: relative; width: 180px; height: 180px; margin: 18px auto 0; }
+  .mascot img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0; transition: opacity 0.25s; }
+  .mascot img.on { opacity: 1; }
+  .mascot.talking { animation: talk 0.42s ease-in-out infinite alternate; }
+  @keyframes talk { to { transform: translateY(-4px) scale(1.03); } }
+  @media (prefers-reduced-motion: reduce) { .mascot.talking { animation: none; } }
   .stage .inner { width: 100%; }
   #status { font-size: 22px; line-height: 1.3; margin: 8px 0 0; min-height: 58px; letter-spacing: -0.01em; }
   #status.good { color: #4ade80; }
@@ -29,7 +34,11 @@
   </div>
   <div class="panel stage">
     <canvas id="wave"></canvas>
-    <div id="elf" class="mascot"></div>
+    <div id="elf" class="mascot">
+      <img id="face-calm" class="on" src="/elf.png" alt="Jingle the elf">
+      <img id="face-mad" src="/elf-mad.png" alt="">
+      <img id="face-glad" src="/elf-glad.png" alt="">
+    </div>
     <div class="inner">
       <div class="meta"><span>Line</span><span id="state">Idle</span></div>
       <p id="status">Tap to call. Your browser will ask to use the microphone.</p>
@@ -51,10 +60,12 @@
   let ws = null, audio = null, ended = false, face = null, bridged = false;
   const elfTalking = () => Boolean(audio && audio.speaking() && !bridged);
   ElfWave(document.getElementById('wave'), () => (audio && audio.speaking() ? 1 : ws ? 0.4 : 0.12));
-  ElfFace(document.getElementById('elf'), () => {
-    const base = face || (ws ? 'listening' : 'idle');
-    return elfTalking() ? base + ' talking' : base;
-  });
+  const FACES = { roast: 'mad', suspicious: 'mad', happy: 'glad' };
+  setInterval(() => {
+    const showing = FACES[face] || 'calm';
+    for (const name of ['calm', 'mad', 'glad']) document.getElementById('face-' + name).classList.toggle('on', name === showing);
+    document.getElementById('elf').classList.toggle('talking', elfTalking());
+  }, 120);
 
   function show(text, tone, label) {
     status.textContent = text;
