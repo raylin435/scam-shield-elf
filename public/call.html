@@ -8,7 +8,8 @@
 <style>
   .wrap { max-width: 560px; }
   .hero { padding: 20px 0 0; }
-  .stage { min-height: 260px; display: flex; align-items: flex-end; }
+  .stage { min-height: 380px; display: flex; flex-direction: column; justify-content: flex-end; }
+  .mascot { position: relative; width: 150px; margin: 24px auto 0; }
   .stage .inner { width: 100%; }
   #status { font-size: 22px; line-height: 1.3; margin: 8px 0 0; min-height: 58px; letter-spacing: -0.01em; }
   #status.good { color: #4ade80; }
@@ -28,6 +29,7 @@
   </div>
   <div class="panel stage">
     <canvas id="wave"></canvas>
+    <div id="elf" class="mascot"></div>
     <div class="inner">
       <div class="meta"><span>Line</span><span id="state">Idle</span></div>
       <p id="status">Tap to call. Your browser will ask to use the microphone.</p>
@@ -46,8 +48,13 @@
   const state = document.getElementById('state');
   const dial = document.getElementById('dial');
   const hang = document.getElementById('hang');
-  let ws = null, audio = null, ended = false;
+  let ws = null, audio = null, ended = false, face = null, bridged = false;
+  const elfTalking = () => Boolean(audio && audio.speaking() && !bridged);
   ElfWave(document.getElementById('wave'), () => (audio && audio.speaking() ? 1 : ws ? 0.4 : 0.12));
+  ElfFace(document.getElementById('elf'), () => {
+    const base = face || (ws ? 'listening' : 'idle');
+    return elfTalking() ? base + ' talking' : base;
+  });
 
   function show(text, tone, label) {
     status.textContent = text;
@@ -67,6 +74,8 @@
 
   dial.onclick = async () => {
     ended = false;
+    face = null;
+    bridged = false;
     inCall(true);
     show('Connecting…', 'live', 'Dialling');
     try {
@@ -92,10 +101,12 @@
         const socket = ws;
         setTimeout(() => { if (socket.readyState === 1) socket.send(JSON.stringify({ type: 'mark' })); }, (audio ? audio.remainingMs() : 0) + 200);
       }
+      if (msg.type === 'status') { face = 'happy'; bridged = msg.state === 'bridged'; }
       if (msg.type === 'status' && msg.state === 'bridged') { audio && audio.clear(); audio && audio.setLive(true); }
       if (msg.type === 'status') show(msg.text, msg.state === 'bridged' ? 'good' : 'live', msg.state === 'bridged' ? 'On call with Grandma' : 'Ringing Grandma');
       if (msg.type === 'end') {
         ended = true;
+        face = msg.outcome === 'connected' ? 'happy' : msg.outcome === 'scam' ? 'roast' : 'suspicious';
         show(msg.text, msg.outcome === 'connected' ? 'good' : 'bad', msg.outcome === 'connected' ? 'Verified' : 'Call ended');
         setTimeout(cleanup, (audio ? audio.remainingMs() : 0) + 400);
       }

@@ -9,7 +9,10 @@
   .hero { padding: 28px 0 0; }
   .callpanel { display: grid; grid-template-columns: 1.25fr 1fr; min-height: 380px; }
   .callpanel .inner { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
-  .callpanel .art { position: relative; min-height: 180px; }
+  .callpanel .art { position: relative; min-height: 180px; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+  .mascot { position: relative; width: 200px; }
+  .elfname { position: relative; margin-top: 10px; font: 12px/1.6 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: 0.08em; color: #9ca3af; }
+  .sub.quote { font-size: 24px; line-height: 1.3; color: var(--ink); max-width: 60ch; letter-spacing: -0.01em; }
   #lines { display: flex; flex-direction: column; gap: 12px; max-height: 46vh; overflow-y: auto; padding-right: 8px; font-size: 18px; }
   .row { display: grid; grid-template-columns: 92px 1fr; gap: 12px; }
   .row .who { font: 12px/1.9 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: 0.08em; color: #9ca3af; }
@@ -46,7 +49,11 @@
       <div class="meta"><span>Live call</span><span id="who">No caller yet</span></div>
       <div id="lines"><div class="row note"><span class="who"></span><span>Scan the code below and call Grandma.</span></div></div>
     </div>
-    <div class="art"><canvas id="wave"></canvas></div>
+    <div class="art">
+      <canvas id="wave"></canvas>
+      <div id="elf" class="mascot"></div>
+      <div class="elfname">JINGLE &middot; GRANDMA'S CALL SCREENER</div>
+    </div>
   </div>
 
   <div class="cards">
@@ -92,8 +99,14 @@
   const $ = (id) => document.getElementById(id);
   const lines = $('lines'), verdict = $('verdict'), status = $('status'), naughty = $('naughty');
   const stats = { calls: 0, scams: 0, family: 0 };
-  let onCall = false, lastSpeech = 0;
-  ElfWave($('wave'), () => (!onCall ? 0.12 : Date.now() - lastSpeech < 2500 ? 1 : 0.4));
+  let onCall = false, talkUntil = 0, mood = null, moodUntil = 0, afterScam = false, roast = [];
+  const talking = () => Date.now() < talkUntil;
+  const setMood = (name, ms) => { mood = name; moodUntil = Date.now() + ms; };
+  ElfWave($('wave'), () => (talking() ? 1 : onCall ? 0.4 : 0.12));
+  ElfFace($('elf'), () => {
+    const base = mood && Date.now() < moodUntil ? mood : onCall ? 'listening' : 'idle';
+    return talking() ? base + ' talking' : base;
+  });
 
   function el(tag, cls, text) {
     const node = document.createElement(tag);
@@ -108,10 +121,11 @@
     lines.appendChild(row);
     lines.scrollTop = lines.scrollHeight;
   }
-  function setVerdict(tone, title, sub) {
+  function setVerdict(tone, title, sub, quote) {
     verdict.className = tone;
     verdict.textContent = title;
     $('verdictsub').textContent = sub;
+    $('verdictsub').className = quote ? 'sub quote' : 'sub';
   }
   function bump(key) {
     stats[key] += 1;
@@ -123,6 +137,7 @@
   const handlers = {
     call_start(e) {
       onCall = true;
+      mood = null; afterScam = false; roast = []; talkUntil = 0;
       lines.textContent = '';
       status.textContent = 'On a call';
       status.className = 'chip live';
@@ -132,15 +147,22 @@
       bump('calls');
     },
     line(e) {
-      lastSpeech = Date.now();
+      if (e.who === 'elf') {
+        // The text arrives as the elf starts speaking; keep the mouth moving for about as long as it takes to say.
+        talkUntil = Date.now() + Math.min(12000, Math.max(1200, e.text.length * 60));
+        if (afterScam) roast.push(e.text);
+      }
       addRow(e.who, e.who === 'elf' ? 'ELF' : 'CALLER', e.text);
     },
     verify(e) {
+      setMood(e.match ? 'happy' : 'suspicious', e.match ? 8000 : 7000);
       addRow('note ' + (e.match ? 'good' : 'bad'), '1PASSWORD',
         e.match ? 'Safe word check: match' : 'Safe word check: no match (' + e.attemptsLeft + ' left)');
     },
     blocked(e) { addRow('note bad', 'SERVER', e.reason); },
     scam(e) {
+      afterScam = true;
+      setMood('roast', 25000);
       naughty.querySelector('.empty')?.remove();
       const item = el('li');
       item.appendChild(el('div', '', e.caller + ': ' + e.summary));
@@ -149,9 +171,14 @@
       addRow('note bad', 'ELF', 'Added to the naughty list');
     },
     verdict(e) {
-      if (e.outcome === 'connected') { setVerdict('good', 'Connected to Grandma.', 'Safe word verified against 1Password.'); bump('family'); }
-      else if (e.outcome === 'scam') { setVerdict('bad', 'Scam blocked.', 'Grandma\'s phone never rang.'); bump('scams'); }
-      else setVerdict('bad', 'Caller turned away.', 'No safe word, no Grandma.');
+      if (e.outcome === 'connected') { setMood('happy', 10000); setVerdict('good', 'Connected to Grandma.', 'Safe word verified against 1Password.'); bump('family'); }
+      else if (e.outcome === 'scam') {
+        setMood('roast', 10000);
+        const said = roast.join(' ').trim();
+        setVerdict('bad', 'Scam blocked.', said ? '\u201C' + said + '\u201D' : 'Grandma\'s phone never rang.', Boolean(said));
+        bump('scams');
+      }
+      else { setMood('suspicious', 8000); setVerdict('bad', 'Caller turned away.', 'No safe word, no Grandma.'); }
     },
     call_end() { onCall = false; status.textContent = 'Waiting for a call'; status.className = 'chip'; },
     error(e) { addRow('note bad', 'ERROR', e.message); },
