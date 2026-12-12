@@ -70,11 +70,19 @@ export async function buildApp(options = {}) {
       reply.type('text/html').send(await readFile(path, 'utf8'));
     });
   }
-  const ASSETS = { '/audio.js': 'text/javascript', '/wave.js': 'text/javascript', '/style.css': 'text/css' };
+  const ASSETS = {
+    '/audio.js': 'text/javascript',
+    '/wave.js': 'text/javascript',
+    '/fx.js': 'text/javascript',
+    '/style.css': 'text/css',
+    '/elf.png': 'image/png',
+    '/elf-mad.png': 'image/png',
+    '/elf-glad.png': 'image/png',
+  };
   for (const [route, type] of Object.entries(ASSETS)) {
     app.get(route, async (req, reply) => {
       const path = fileURLToPath(new URL(`../public${route}`, import.meta.url));
-      reply.type(type).send(await readFile(path, 'utf8'));
+      reply.type(type).send(await readFile(path));
     });
   }
 

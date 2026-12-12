@@ -34,7 +34,7 @@ mock.on('connection', (ws) => {
   let script = null;
   let step = 0;
   const say = (text) => {
-    ws.send(JSON.stringify({ type: 'response.output_audio.delta', delta: 'AAAA' }));
+    ws.send(JSON.stringify({ type: 'response.output_audio.delta', delta: Buffer.alloc(1920).toString('base64') }));
     ws.send(JSON.stringify({ type: 'response.output_audio_transcript.done', transcript: text }));
   };
   const tool = (name, args) =>

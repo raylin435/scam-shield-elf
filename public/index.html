@@ -6,80 +6,171 @@
 <title>Scam-Shield Elf</title>
 <link rel="stylesheet" href="/style.css">
 <style>
-  .hero { padding: 28px 0 0; }
-  .callpanel { display: grid; grid-template-columns: 1.25fr 1fr; min-height: 380px; }
-  .callpanel .inner { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
-  .callpanel .art { position: relative; min-height: 180px; }
-  #lines { display: flex; flex-direction: column; gap: 12px; max-height: 46vh; overflow-y: auto; padding-right: 8px; font-size: 18px; }
-  .row { display: grid; grid-template-columns: 92px 1fr; gap: 12px; }
-  .row .who { font: 12px/1.9 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: 0.08em; color: #9ca3af; }
-  .row.caller .who { color: #93b4ff; }
-  .row.note { color: #9ca3af; font-size: 15px; }
-  .row.note.good { color: #4ade80; }
-  .row.note.bad { color: #ff7a8a; }
-  .qr { display: grid; grid-template-columns: 148px 1fr; gap: 20px; align-items: center; }
-  .qr img { width: 148px; height: 148px; background: #fff; border: 1px solid var(--line); padding: 6px; }
-  #callurl { font-size: 14px; word-break: break-all; color: var(--blue); }
-  #grandma.on { color: var(--green); }
-  #naughty li { display: block; }
-  section { margin-top: 20px; }
-  @media (max-width: 860px) { .callpanel { grid-template-columns: 1fr; } }
+  /* ----- live call panel ----- */
+  .stage {
+    position: relative; overflow: hidden; background: #050806; color: #fff; border: 1px solid var(--line);
+    min-height: 400px; padding: 24px 32px 120px; margin-top: 8px; display: flex; flex-direction: column;
+  }
+  .stage canvas { position: absolute; left: 0; right: 0; bottom: 0; height: 30%; width: 100%; opacity: 0.85; }
+  .stage > * { position: relative; }
+
+  .host { display: flex; align-items: center; gap: 12px; }
+  .avatar { position: relative; width: 48px; height: 48px; flex: none; }
+  .avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0; transition: opacity 0.25s; }
+  .avatar img.on { opacity: 1; }
+  .stage.elf-speaking .avatar img.on { animation: bob 0.42s ease-in-out infinite alternate; }
+  .stage.roasting .avatar img.on { animation: shake 0.12s linear infinite; }
+  @keyframes bob { to { transform: translateY(-2px); } }
+  @keyframes shake { 0% { transform: translateX(-1px) rotate(-2deg); } 50% { transform: translateX(1px) rotate(2deg); } 100% { transform: translateX(-1px) rotate(-2deg); } }
+
+  .state { font-size: 15px; color: #c9d1cc; }
+  .check { display: none; align-items: center; gap: 8px; padding: 5px 10px; font-size: 14px; margin-left: auto; }
+  .check i { width: 8px; height: 8px; }
+  .check.bad { display: inline-flex; background: #3a1418; color: #ff9aa6; }
+  .check.bad i { background: #ef4444; }
+  .check.good { display: inline-flex; background: #10301f; color: #7ee2a8; }
+  .check.good i { background: #34c76d; }
+
+  /* captions: the newest line is the biggest, older ones fade away */
+  .captions { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; gap: 16px; margin-top: 24px; min-width: 0; }
+  .cap { display: grid; grid-template-columns: 84px 1fr; gap: 16px; align-items: baseline; max-width: 980px; }
+  .cap b { font: 600 13px/1 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: 0.1em; }
+  .cap.elf b { color: #34c76d; }
+  .cap.caller b { color: #8caaff; }
+  .cap span { font-size: 20px; line-height: 1.3; color: rgba(255,255,255,0.4); }
+  .cap:nth-last-child(2) span { color: rgba(255,255,255,0.6); }
+  .cap:last-child span { font-size: 30px; line-height: 1.22; letter-spacing: -0.015em; color: #fff; }
+
+  /* verdict takeover */
+  .verdict {
+    position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; gap: 18px;
+    padding: 32px 40px; opacity: 0; pointer-events: none; transition: opacity 0.35s;
+  }
+  .verdict.show { opacity: 1; }
+  .verdict.naughty { background: #6e0a16; }
+  .verdict.nice { background: #07462a; }
+  .verdict .title { display: flex; align-items: center; gap: 18px; }
+  .verdict img { width: 84px; height: 84px; object-fit: contain; }
+  .verdict h2 { all: unset; font-size: clamp(40px, 5.5vw, 68px); line-height: 1; font-weight: 600; letter-spacing: -0.03em; }
+  .verdict .tags { display: flex; flex-wrap: wrap; gap: 8px; }
+  .verdict .tags span { font-size: 15px; padding: 5px 10px; background: rgba(0,0,0,0.28); }
+  .stamp {
+    position: absolute; right: 44px; top: 36px; padding: 8px 18px; border: 5px solid currentColor;
+    font: 800 36px/1 "Helvetica Neue", Arial, sans-serif; letter-spacing: 0.08em; transform: rotate(-12deg) scale(2.4); opacity: 0;
+  }
+  .verdict.naughty .stamp { color: #ffb3bd; }
+  .verdict.nice .stamp { color: #b9f5d0; }
+  .verdict.show .stamp { animation: slam 0.32s cubic-bezier(.2,1.6,.4,1) 0.25s forwards; }
+  @keyframes slam { to { transform: rotate(-12deg) scale(1); opacity: 0.95; } }
+
+  #inviteForm { display:flex; gap:12px; flex-wrap:wrap; align-items:center; margin:14px 0; }
+  #adminNote { color:var(--muted); font-size:14px; }
+  #invitation { margin:16px 0; }
+  #inviteLink { color:var(--blue); }
+  #members p { margin:10px 0; }
+  /* ----- analytics ----- */
+  .grid { display: grid; gap: 1px; background: var(--line); border: 1px solid var(--line); margin-top: 20px; }
+  .grid > div { background: var(--card); padding: 22px 24px; min-width: 0; }
+  .stats { grid-template-columns: repeat(4, 1fr) auto; }
+  .stats b { display: block; font-size: 40px; font-weight: 500; line-height: 1.1; letter-spacing: -0.02em; }
+  .stats span { color: var(--muted); font-size: 14px; }
+  .stats .red { color: var(--red); }
+  .stats .green { color: var(--green); }
+  .qr { display: flex; gap: 14px; align-items: center; }
+  .qr img { width: 76px; height: 76px; background: #fff; padding: 4px; }
+  .qr small { display: block; color: var(--muted); font-size: 13px; margin-top: 4px; }
+  .qr small.on { color: var(--green); }
+  #callurl { font-size: 14px; color: var(--blue); word-break: break-all; text-decoration: none; }
+  .detail { grid-template-columns: 2fr 1fr; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 15px; }
+  td { padding: 11px 12px 11px 0; border-top: 1px solid var(--line); vertical-align: middle; white-space: nowrap; }
+  tr:first-child td { border-top: 0; padding-top: 0; }
+  td.when, td.len { color: var(--muted); font-variant-numeric: tabular-nums; }
+  td.len { text-align: right; padding-right: 0; }
+  td.tactics { white-space: normal; width: 100%; }
+  td.tactics .tag { margin: 0 6px 0 0; }
+  .out { display: inline-flex; align-items: center; gap: 7px; }
+  .out i { width: 8px; height: 8px; background: var(--muted); }
+  .out.scam i { background: var(--red); }
+  .out.connected i { background: var(--green); }
+  .out.live i { background: var(--blue); }
+
+  .bars { display: flex; flex-direction: column; gap: 12px; }
+  .bar { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; font-size: 15px; }
+  .bar span:last-of-type { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .bar div { grid-column: 1 / -1; height: 6px; background: var(--soft); }
+  .bar div i { display: block; height: 100%; background: var(--red); }
+  #sound.on { background: var(--green); color: #04130a; }
+  #sound::before { content: ""; width: 7px; height: 7px; background: var(--muted); }
+  #sound.on::before { background: #04130a; }
+  .naughty { list-style: none; margin: 0; padding: 0; }
+  .naughty li { display: grid; grid-template-columns: 220px 1fr; gap: 4px 18px; padding: 12px 0; border-top: 1px solid var(--line); }
+  .naughty li:first-child { border-top: 0; padding-top: 0; }
+  .naughty .who { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .naughty .tag { margin: 6px 6px 0 0; }
+  @media (max-width: 700px) { .naughty li { grid-template-columns: 1fr; } }
+
+  @media (max-width: 860px) {
+    .stats { grid-template-columns: 1fr 1fr; }
+    .detail { grid-template-columns: 1fr; }
+    .cap:last-child span { font-size: 24px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .stage .avatar img.on { animation: none !important; }
+    .verdict.show .stamp { animation: none; transform: rotate(-12deg); opacity: 0.95; }
+  }
 </style>
 </head>
 <body>
 <div class="wrap">
   <nav class="top">
     <a class="brand" href="/"><i></i>Scam-Shield Elf</a>
-    <div class="links"><a href="/call">Call page</a><a href="/grandma">Grandma's phone</a></div>
-    <div class="right"><span id="status" class="chip">Waiting for a call</span></div>
+    <div class="links"><a href="/call">Call</a><a href="/grandma">Grandma</a></div>
+    <div class="right">
+      <button id="sound" class="btn plain" aria-pressed="false">Sound off</button>
+      <span id="status" class="chip">Idle</span>
+    </div>
   </nav>
 
-  <div class="hero">
-    <p class="eyebrow">Santa's Agenthon &middot; 1Password &times; Grok</p>
-    <h1 id="verdict">Grandma's line is guarded.</h1>
-    <p class="sub" id="verdictsub">Only family passkeys can ring Grandma. Spoken words alone cannot connect a call.</p>
-    <div class="rule"></div>
-  </div>
-
-  <div class="panel callpanel">
-    <div class="inner">
-      <div class="meta"><span>Live call</span><span id="who">No caller yet</span></div>
-      <div id="lines"><div class="row note"><span class="who"></span><span>Open the call page to speak to the elf.</span></div></div>
+  <div class="stage" id="stage">
+    <canvas id="wave"></canvas>
+    <div class="host">
+      <div class="avatar">
+        <img id="face-calm" class="on" src="/elf.png" alt="Jingle the elf">
+        <img id="face-mad" src="/elf-mad.png" alt="">
+        <img id="face-glad" src="/elf-glad.png" alt="">
+      </div>
+      <div class="state" id="state">Waiting for a call</div>
+      <div class="check" id="check"></div>
     </div>
-    <div class="art"><canvas id="wave"></canvas></div>
+    <div class="captions" id="captions"></div>
+
+    <div class="verdict" id="verdict">
+      <div class="title"><img id="verdict-face" src="/elf-mad.png" alt=""><h2 id="verdict-title"></h2></div>
+      <div class="tags" id="verdict-tags"></div>
+      <p id="verdict-quote" style="margin: 16px 0 0; max-width: 58ch; font-size: 21px; line-height: 1.35; opacity: 0.92;"></p>
+      <div class="stamp" id="verdict-stamp"></div>
+    </div>
   </div>
 
-  <div class="cards">
+  <div class="grid stats">
     <div><b id="s-calls">0</b><span>Calls screened</span></div>
-    <div><b id="s-scams">0</b><span>Scams blocked</span></div>
-    <div><b id="s-family">0</b><span>Family connected</span></div>
-    <div><b>0</b><span>Passkey calls sent to Grok</span></div>
-  </div>
-
-  <section class="grid2">
-    <div class="card">
-      <h2>Call Grandma</h2>
-      <div class="qr">
-        <img id="phoneQR" hidden alt="QR code that opens the call page">
-        <div>
-          <span id="phoneHint">Checking phone link…</span><br>
-          <a id="callurl" href="/call"></a><br>
-          <span id="grandma" class="empty">Grandma's phone is off</span>
-        </div>
+    <div><b id="s-scams" class="red">0</b><span>Scams blocked</span></div>
+    <div><b id="s-family" class="green">0</b><span>Family connected</span></div>
+    <div><b id="s-speed">–</b><span>Avg. time to block</span></div>
+    <div class="qr">
+      <img id="phoneQR" hidden alt="QR code that opens the call page">
+      <div>
+        <small id="phoneHint"></small><a id="callurl" href="/call"></a>
+        <small id="grandma">Grandma offline</small>
       </div>
     </div>
-    <div class="card">
-      <h2>What Grok was given</h2>
-      <ul class="plain">
-        <li>Screened voice including spoken words <em>Yes</em></li>
-        <li>Grandma's phone number <em>Never</em></li>
-        <li>Family passkeys <em>Never</em></li>
-        <li>Safe word check result <em>Match / no match</em></li>
-      </ul>
-    </div>
-  </section>
+  </div>
 
-  <section class="card">
+  <p style="margin: 14px 2px 0; color: var(--muted); font-size: 14px;"><span id="verdictsub">Grok hears screened calls. Only an enrolled family passkey can ring Grandma.</span></p>
+
+  <section class="grid"><div>
     <h2>Family passkeys</h2>
     <p>Only share this private invitation with the person you know. The first person to redeem it gets the name below.</p>
     <form id="inviteForm">
@@ -94,47 +185,248 @@
       <p><a id="inviteLink" target="_blank" rel="noreferrer">Open invitation</a> · Expires in five minutes · <button id="cancelInvite">Cancel</button></p>
     </div>
     <div id="members"></div>
-  </section>
-  <section class="card">
-    <h2>Naughty list</h2>
-    <ul class="plain" id="naughty"><li class="empty">Nobody yet. Suspicious.</li></ul>
-  </section>
+  </div></section>
 
-  <footer>Secrets are injected by <code>op run</code> from a 1Password Environment. Voice by Grok.</footer>
+  <div class="grid detail">
+    <div>
+      <h2>Recent calls</h2>
+      <table><tbody id="log"><tr><td class="empty">No calls yet.</td></tr></tbody></table>
+    </div>
+    <div>
+      <h2>Scam tactics</h2>
+      <div class="bars" id="tactics"><p class="empty">None caught yet.</p></div>
+    </div>
+  </div>
+
+  <div class="grid">
+    <div>
+      <h2>Naughty list</h2>
+      <ul class="naughty" id="naughty"><li class="empty">Nobody yet. Suspicious.</li></ul>
+    </div>
+  </div>
 </div>
 
 <script src="/wave.js"></script>
+<script src="/fx.js"></script>
 <script>
   const $ = (id) => document.getElementById(id);
-  const lines = $('lines'), verdict = $('verdict'), status = $('status'), naughty = $('naughty');
-  const stats = { calls: 0, scams: 0, family: 0 };
-  let onCall = false, lastSpeech = 0;
-  ElfWave($('wave'), () => (!onCall ? 0.12 : Date.now() - lastSpeech < 2500 ? 1 : 0.4));
+  const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls || '', textContent: text ?? '' });
+  const stage = $('stage'), captions = $('captions'), status = $('status');
+  const MAX_LINES = 4;
+  const OUTCOME = { passkey_required: 'Passkey required', ringing: 'Ringing', missed: 'Missed', scam: 'Blocked', connected: 'Connected', declined: 'Turned away', live: 'On the line' };
+  const loadedAt = Date.now();
+  let onCall = false, speaker = null, speakingUntil = 0, roasting = false, lastScam = null, roast = [];
 
-  function el(tag, cls, text) {
-    const node = document.createElement(tag);
-    if (cls) node.className = cls;
-    if (text !== undefined) node.textContent = text;
-    return node;
+  // ----- analytics: one record per call, rebuilt from the server's event history -----
+  const calls = new Map();
+
+  function record(e) {
+    const at = e.at || Date.now();
+    if (e.type === 'call_start') calls.set(e.callId, { caller: e.caller || 'Caller', start: at, end: null, outcome: 'live', tactics: [] });
+    if (e.type === 'family_ring') calls.set(e.callId, {caller:e.name, start:at, end:null, outcome:'ringing', tactics:[], family:true});
+    const call = calls.get(e.callId);
+    if (!call) return;
+    if (e.type === 'family_answer') call.outcome='connected';
+    if (e.type === 'call_end' && call.outcome==='ringing') call.outcome='missed';
+    if (e.type === 'scam') { call.tactics = e.tactics || []; call.summary = e.summary || 'Tried to scam Grandma.'; }
+    if (e.type === 'verdict') { call.outcome = e.outcome; call.end = at; }
+    if (e.type === 'call_end') call.end = call.end || at;
+    render();
   }
-  function addRow(cls, label, text) {
-    const row = el('div', 'row ' + cls);
-    row.appendChild(el('span', 'who', label));
-    row.appendChild(el('span', '', text));
-    lines.appendChild(row);
-    lines.scrollTop = lines.scrollHeight;
+
+  function render() {
+    const all = [...calls.values()];
+    const done = (o) => all.filter((c) => c.outcome === o);
+    const blocked = done('scam');
+    $('s-calls').textContent = all.filter(c=>!c.family).length;
+    $('s-scams').textContent = blocked.length;
+    $('s-family').textContent = done('connected').length;
+    const avg = blocked.reduce((sum, c) => sum + (c.end - c.start), 0) / (blocked.length || 1);
+    $('s-speed').textContent = blocked.length ? Math.round(avg / 1000) + 's' : '–';
+
+    const rows = all.slice(-8).reverse().map((c) => {
+      const out = el('span', 'out ' + c.outcome);
+      out.append(el('i'), OUTCOME[c.outcome] || c.outcome);
+      const outcome = el('td');
+      outcome.append(out);
+      const tactics = el('td', 'tactics');
+      tactics.append(...c.tactics.slice(0, 3).map((t) => el('span', 'tag', t)));
+      const secs = c.end ? Math.round((c.end - c.start) / 1000) : null;
+      const tr = el('tr');
+      tr.append(
+        el('td', 'when', new Date(c.start).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })),
+        el('td', '', c.caller),
+        outcome,
+        tactics,
+        el('td', 'len', secs === null ? '' : secs + 's'),
+      );
+      return tr;
+    });
+    if (rows.length) $('log').replaceChildren(...rows);
+
+    const naughty = all.filter((c) => c.summary).slice(-6).reverse().map((c) => {
+      const li = el('li');
+      const what = el('div', '', c.summary);
+      const tags = el('div');
+      tags.append(...c.tactics.slice(0, 5).map((t) => el('span', 'tag', t)));
+      what.append(tags);
+      li.append(
+        el('div', 'who', c.caller + ' \u00b7 ' + new Date(c.start).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })),
+        what,
+      );
+      return li;
+    });
+    if (naughty.length) $('naughty').replaceChildren(...naughty);
+
+    const counts = {};
+    for (const c of blocked) for (const t of c.tactics) counts[t] = (counts[t] || 0) + 1;
+    const top = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 5);
+    if (top.length) {
+      $('tactics').replaceChildren(...top.map(([name, n]) => {
+        const bar = el('div', 'bar');
+        const fill = el('i');
+        fill.style.width = (100 * n / blocked.length) + '%';
+        const track = el('div');
+        track.append(fill);
+        bar.append(el('span', '', name), el('span', '', n), track);
+        return bar;
+      }));
+    }
   }
-  function setVerdict(tone, title, sub) {
-    verdict.className = tone;
-    verdict.textContent = title;
-    $('verdictsub').textContent = sub;
+
+  // ----- live call panel -----
+  ElfWave($('wave'),
+    () => (!onCall ? 0.12 : Date.now() < speakingUntil ? 1 : 0.35),
+    () => (Date.now() < speakingUntil ? speaker : null));
+
+  function face(name) {
+    for (const f of ['calm', 'mad', 'glad']) $('face-' + f).classList.toggle('on', f === name);
   }
-  function bump(key) {
-    stats[key] += 1;
-    $('s-calls').textContent = stats.calls;
-    $('s-scams').textContent = stats.scams;
-    $('s-family').textContent = stats.family;
+  function setState(text) { $('state').textContent = text; }
+  function setCheck(tone, text) {
+    $('check').className = 'check' + (tone ? ' ' + tone : '');
+    $('check').replaceChildren(el('i'), text || '');
   }
+
+  // Roughly how long a line takes to say, so the wave and the face move with it.
+  function speaking(who, text) {
+    speaker = who;
+    speakingUntil = Date.now() + Math.min(9000, 900 + text.split(/\s+/).length * 330);
+    stage.classList.toggle('elf-speaking', who === 'elf');
+    clearTimeout(speaking.timer);
+    speaking.timer = setTimeout(() => {
+      stage.classList.remove('elf-speaking');
+      if (onCall && !roasting) setState('Listening');
+    }, speakingUntil - Date.now());
+  }
+
+  // Adds a caption and reveals it word by word, so the room reads along.
+  function caption(who, label, text) {
+    const words = el('span');
+    const row = el('div', 'cap ' + who);
+    row.append(el('b', '', label), words);
+    captions.append(row);
+    while (captions.children.length > MAX_LINES) captions.firstElementChild.remove();
+    const parts = text.split(/(\s+)/);
+    let i = 0;
+    (function reveal() {
+      if (i >= parts.length) return;
+      words.textContent += parts[i++] + (parts[i] && /^\s+$/.test(parts[i]) ? parts[i++] : '');
+      setTimeout(reveal, 55);
+    })();
+  }
+
+  function showVerdict(kind, title, tags = [], quote = '') {
+    $('verdict-quote').textContent = quote ? '\u201C' + quote + '\u201D' : '';
+    const v = $('verdict');
+    v.className = 'verdict ' + kind;
+    $('verdict-face').src = kind === 'naughty' ? '/elf-mad.png' : '/elf-glad.png';
+    $('verdict-title').textContent = title;
+    $('verdict-stamp').textContent = kind === 'naughty' ? 'NAUGHTY' : 'NICE';
+    $('verdict-tags').replaceChildren(...tags.map((t) => el('span', '', t)));
+    requestAnimationFrame(() => v.classList.add('show'));
+    ElfFx.burst(kind === 'naughty' ? 'coal' : 'snow');
+    playFx(kind);
+  }
+
+  const live = {
+    family_ring(e) {
+      live.call_start();
+      face('glad');
+      setState(e.name + ' is calling');
+      setCheck('good','Family passkey verified');
+    },
+    family_answer() {
+      setState('On call');
+      showVerdict('nice', 'Connected to Grandma.');
+    },
+    call_start() {
+      onCall = true; roasting = false; lastScam = null; roast = [];
+      $('verdict').classList.remove('show');
+      stage.classList.remove('roasting');
+      face('calm');
+      captions.replaceChildren();
+      status.textContent = 'Live';
+      status.className = 'chip live';
+      setState('Picking up');
+      setCheck('', '');
+    },
+    line(e) {
+      if (roasting && e.who === 'elf') roast.push(e.text);
+      caption(e.who, e.who === 'elf' ? 'JINGLE' : 'CALLER', e.text);
+      speaking(e.who, e.text);
+      setState(roasting ? 'Roasting' : e.who === 'elf' ? 'Talking' : 'Listening');
+    },
+    verify(e) {
+      if (e.match) {
+        setCheck('good', '1Password: safe word match');
+        face('glad');
+        setState('Passkey required');
+      } else {
+        setCheck('bad', '1Password: no match · ' + e.attemptsLeft + ' left');
+      }
+    },
+    blocked(e) { setCheck('bad', e.reason); },
+    scam(e) {
+      roasting = true;
+      lastScam = e;
+      stage.classList.add('roasting');
+      face('mad');
+      setState('Roasting');
+    },
+    verdict(e) {
+      if (e.outcome === 'passkey_required') setState('Passkey required');
+      else if (e.outcome === 'scam') showVerdict('naughty', 'Scam blocked.', lastScam?.tactics || [], roast.join(' ').slice(0, 260));
+      else showVerdict('naughty', 'Turned away.');
+    },
+    call_end(e) {
+      if (calls.get(e.callId)?.family) {
+        setState('Call ended');
+        setCheck('', '');
+      }
+      onCall = false;
+      stage.classList.remove('elf-speaking', 'roasting');
+      status.textContent = 'Idle';
+      status.className = 'chip';
+    },
+    error(e) { setCheck('bad', e.message); },
+  };
+
+  function grandma(e) {
+    $('grandma').textContent = e.online ? 'Grandma online' : 'Grandma offline';
+    $('grandma').className = e.online ? 'on' : '';
+  }
+
+  // Browsers only allow audio after a click, so sound starts off.
+  let soundOn = false;
+  const playFx = (kind) => { if (soundOn) ElfFx.play(kind); };
+  $('sound').onclick = () => {
+    soundOn = !soundOn;
+    $('sound').classList.toggle('on', soundOn);
+    $('sound').textContent = soundOn ? 'Sound on' : 'Sound off';
+    $('sound').setAttribute('aria-pressed', String(soundOn));
+    if (soundOn) Promise.resolve(ElfFx.enableSound()).then(() => ElfFx.play('check')).catch(() => {});
+  };
 
   async function admin(action,fields={}){
     try {
@@ -178,55 +470,6 @@
   $('cancelInvite').onclick=()=>admin('cancel');
   admin('list');
   setInterval(()=>admin('list'),3000);
-  const handlers = {
-    family_ring(e) {
-      $('who').textContent=e.name;
-      setVerdict('good',e.name+' is calling.', 'Family passkey verified.');
-    },
-    family_answer(){
-      bump('family');
-      setVerdict('good','Grandma answered.', 'Family passkey verified.');
-    },
-    call_start(e) {
-      onCall = true;
-      lines.textContent = '';
-      status.textContent = 'On a call';
-      status.className = 'chip live';
-      $('who').textContent = e.caller;
-      setVerdict('', 'Screening a caller.', 'The elf is asking for the family safe word.');
-      addRow('note', '', e.caller + ' answered by the elf');
-      bump('calls');
-    },
-    line(e) {
-      lastSpeech = Date.now();
-      addRow(e.who, e.who === 'elf' ? 'ELF' : 'CALLER', e.text);
-    },
-    verify(e) {
-      addRow('note ' + (e.match ? 'good' : 'bad'), '1PASSWORD',
-        e.match ? 'Safe word check: match' : 'Safe word check: no match (' + e.attemptsLeft + ' left)');
-    },
-    blocked(e) { addRow('note bad', 'SERVER', e.reason); },
-    scam(e) {
-      naughty.querySelector('.empty')?.remove();
-      const item = el('li');
-      item.appendChild(el('div', '', e.caller + ': ' + e.summary));
-      (e.tactics || []).forEach((t) => item.appendChild(el('span', 'tag', t)));
-      naughty.prepend(item);
-      addRow('note bad', 'ELF', 'Added to the naughty list');
-    },
-    verdict(e) {
-      if (e.outcome === 'passkey_required') setVerdict('', 'Passkey required.', 'The safe word alone cannot ring Grandma.');
-      else if (e.outcome === 'scam') { setVerdict('bad', 'Scam blocked.', 'Grandma\'s phone never rang.'); bump('scams'); }
-      else setVerdict('bad', 'Caller turned away.', 'No safe word, no Grandma.');
-    },
-    call_end() { onCall = false; status.textContent = 'Waiting for a call'; status.className = 'chip'; },
-    error(e) { addRow('note bad', 'ERROR', e.message); },
-    grandma(e) {
-      const node = $('grandma');
-      node.textContent = e.online ? "Grandma's phone is on" : "Grandma's phone is off";
-      node.className = e.online ? 'on' : 'empty';
-    },
-  };
 
   async function refreshPhoneLink() {
     const link = $('callurl'), image = $('phoneQR'), hint = $('phoneHint');
@@ -239,7 +482,6 @@
       if (usable && link.href !== target.href) image.src = '/qr.svg?v=' + Date.now();
       image.hidden = !usable;
       image.style.display = usable ? '' : 'none';
-      link.parentElement.parentElement.style.gridTemplateColumns = usable ? '' : '1fr';
       hint.textContent = usable ? 'Scan to call from your phone.' : 'Local only. A phone needs an HTTPS link.';
       link.href = usable ? target.href : '/call';
       link.textContent = usable ? target.host + target.pathname : 'Call from this computer';
@@ -251,9 +493,13 @@
   refreshPhoneLink();
   setInterval(refreshPhoneLink, 5000);
 
+  // The server replays its recent history on connect: older events only feed
+  // the analytics, so reloading the page doesn't replay old calls on screen.
   new EventSource('/events').onmessage = (msg) => {
     const event = JSON.parse(msg.data);
-    handlers[event.type]?.(event);
+    if (event.type === 'grandma') return grandma(event);
+    record(event);
+    if (!event.at || event.at > loadedAt - 3000) live[event.type]?.(event);
   };
 </script>
 </body>

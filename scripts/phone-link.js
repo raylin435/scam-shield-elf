@@ -6,8 +6,8 @@ import { WebSocket, WebSocketServer } from 'ws';
 const app = 'http://127.0.0.1:' + Number(process.argv[2] || 3010);
 import { readFile } from 'node:fs/promises';
 const files = new Map();
-for (const file of ['call.html','audio.js','style.css','wave.js']) {
-  const type = file.endsWith('.js') ? 'text/javascript' : file.endsWith('.css') ? 'text/css' : 'text/html';
+for (const file of ['call.html','audio.js','style.css','wave.js','elf.png','elf-mad.png','elf-glad.png']) {
+  const type = file.endsWith('.png') ? 'image/png' : file.endsWith('.js') ? 'text/javascript' : file.endsWith('.css') ? 'text/css' : 'text/html';
   files.set(file === 'call.html' ? '/call' : '/' + file, { type, body: await readFile(new URL('../public/' + file, import.meta.url)) });
 }
 files.set('/passkeys.js',{type:'text/javascript',body:await readFile(new URL('../node_modules/@simplewebauthn/browser/dist/bundle/index.umd.min.js',import.meta.url))});
@@ -18,7 +18,7 @@ const proxy = http.createServer(async (req, res) => {
   if (!host || req.method !== 'GET' || !files.has(path)) return res.writeHead(404).end();
   try {
     const { type, body } = files.get(path);
-    res.writeHead(200, { 'Content-Type': type + '; charset=utf-8',
+    res.writeHead(200, { 'Content-Type': type === 'image/png' ? type : type + '; charset=utf-8',
       'Cache-Control': 'no-store', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY' });
     res.end(body);
   } catch { res.writeHead(502).end(); }

@@ -8,7 +8,13 @@
 <style>
   .wrap { max-width: 560px; }
   .hero { padding: 20px 0 0; }
-  .stage { min-height: 260px; display: flex; align-items: flex-end; }
+  .stage { min-height: 380px; display: flex; flex-direction: column; justify-content: flex-end; }
+  .mascot { position: relative; width: 180px; height: 180px; margin: 18px auto 0; }
+  .mascot img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0; transition: opacity 0.25s; }
+  .mascot img.on { opacity: 1; }
+  .mascot.talking { animation: talk 0.42s ease-in-out infinite alternate; }
+  @keyframes talk { to { transform: translateY(-4px) scale(1.03); } }
+  @media (prefers-reduced-motion: reduce) { .mascot.talking { animation: none; } }
   .stage .inner { width: 100%; }
   #status { font-size: 22px; line-height: 1.3; margin: 8px 0 0; min-height: 58px; letter-spacing: -0.01em; }
   #status.good { color: #4ade80; }
@@ -28,6 +34,11 @@
   </div>
   <div class="panel stage">
     <canvas id="wave"></canvas>
+    <div id="elf" class="mascot">
+      <img id="face-calm" class="on" src="/elf.png" alt="Jingle the elf">
+      <img id="face-mad" src="/elf-mad.png" alt="">
+      <img id="face-glad" src="/elf-glad.png" alt="">
+    </div>
     <div class="inner">
       <div class="meta"><span>Line</span><span id="state">Idle</span></div>
       <p id="status">Tap to call. Your browser will ask to use the microphone.</p>
@@ -48,8 +59,15 @@
   const state = document.getElementById('state');
   const dial = document.getElementById('dial');
   const hang = document.getElementById('hang');
-  let ws = null, audio = null, ended = false;
+  let ws = null, audio = null, ended = false, face = null, bridged = false;
+  const elfTalking = () => Boolean(audio && audio.speaking() && !bridged);
   ElfWave(document.getElementById('wave'), () => (audio && audio.speaking() ? 1 : ws ? 0.4 : 0.12));
+  const FACES = { roast: 'mad', suspicious: 'mad', happy: 'glad' };
+  setInterval(() => {
+    const showing = FACES[face] || 'calm';
+    for (const name of ['calm', 'mad', 'glad']) document.getElementById('face-' + name).classList.toggle('on', name === showing);
+    document.getElementById('elf').classList.toggle('talking', elfTalking());
+  }, 120);
 
   function show(text, tone, label) {
     status.textContent = text;
@@ -137,6 +155,8 @@
       }
       if(msg.type==='status'){
         live=msg.state==='bridged';
+        face='happy';
+        bridged=live;
         if(live) audio.setLive(true);
         show(msg.text,'good',live?'Connected':'Ringing');
       }
@@ -160,6 +180,8 @@
 
   dial.onclick = async () => {
     ended = false;
+    face = null;
+    bridged = false;
     inCall(true);
     show('Connecting…', 'live', 'Dialling');
     try {
@@ -185,10 +207,12 @@
         const socket = ws;
         setTimeout(() => { if (socket.readyState === 1) socket.send(JSON.stringify({ type: 'mark' })); }, (audio ? audio.remainingMs() : 0) + 200);
       }
+      if (msg.type === 'status') { face = 'happy'; bridged = msg.state === 'bridged'; }
       if (msg.type === 'status' && msg.state === 'bridged') { audio && audio.clear(); audio && audio.setLive(true); }
       if (msg.type === 'status') show(msg.text, msg.state === 'bridged' ? 'good' : 'live', msg.state === 'bridged' ? 'On call with Grandma' : 'Ringing Grandma');
       if (msg.type === 'end') {
         ended = true;
+        face = msg.outcome === 'connected' ? 'happy' : msg.outcome === 'scam' ? 'roast' : 'suspicious';
         show(msg.text, msg.outcome === 'connected' ? 'good' : 'bad', msg.outcome === 'connected' ? 'Verified' : 'Call ended');
         const previous=ws; setTimeout(()=>{if(ws===previous)cleanup()}, (audio ? audio.remainingMs() : 0) + 400);
       }
