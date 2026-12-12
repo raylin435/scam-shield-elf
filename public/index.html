@@ -9,30 +9,22 @@
   /* ----- live call panel ----- */
   .stage {
     position: relative; overflow: hidden; background: #050806; color: #fff; border: 1px solid var(--line);
-    display: grid; grid-template-columns: 300px 1fr; gap: 40px;
-    min-height: 500px; padding: 36px 40px 40px; margin-top: 8px;
+    min-height: 400px; padding: 24px 32px 120px; margin-top: 8px; display: flex; flex-direction: column;
   }
   .stage canvas { position: absolute; left: 0; right: 0; bottom: 0; height: 30%; width: 100%; opacity: 0.85; }
   .stage > * { position: relative; }
 
-  .host { display: flex; flex-direction: column; align-items: center; gap: 12px; padding-bottom: 110px; }
-  .avatar { position: relative; width: 250px; height: 250px; }
-  .avatar::before {
-    content: ""; position: absolute; inset: 18px; border-radius: 50%;
-    background: radial-gradient(circle, rgba(52,199,109,0.35), rgba(52,199,109,0) 70%);
-    opacity: 0; transition: opacity 0.3s;
-  }
+  .host { display: flex; align-items: center; gap: 12px; }
+  .avatar { position: relative; width: 48px; height: 48px; flex: none; }
   .avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0; transition: opacity 0.25s; }
   .avatar img.on { opacity: 1; }
-  .stage.elf-speaking .avatar::before { opacity: 1; }
   .stage.elf-speaking .avatar img.on { animation: bob 0.42s ease-in-out infinite alternate; }
-  .stage.roasting .avatar::before { background: radial-gradient(circle, rgba(239,68,68,0.5), rgba(239,68,68,0) 70%); opacity: 1; }
   .stage.roasting .avatar img.on { animation: shake 0.12s linear infinite; }
-  @keyframes bob { to { transform: translateY(-6px) scale(1.02); } }
-  @keyframes shake { 0% { transform: translate(-2px, 1px) rotate(-1.5deg); } 50% { transform: translate(2px, -1px) rotate(1.5deg); } 100% { transform: translate(-2px, 1px) rotate(-1.5deg); } }
+  @keyframes bob { to { transform: translateY(-2px); } }
+  @keyframes shake { 0% { transform: translateX(-1px) rotate(-2deg); } 50% { transform: translateX(1px) rotate(2deg); } 100% { transform: translateX(-1px) rotate(-2deg); } }
 
-  .state { font-size: 20px; color: #c9d1cc; }
-  .check { display: none; align-items: center; gap: 8px; padding: 7px 12px; font-size: 15px; }
+  .state { font-size: 15px; color: #c9d1cc; }
+  .check { display: none; align-items: center; gap: 8px; padding: 5px 10px; font-size: 14px; margin-left: auto; }
   .check i { width: 8px; height: 8px; }
   .check.bad { display: inline-flex; background: #3a1418; color: #ff9aa6; }
   .check.bad i { background: #ef4444; }
@@ -40,58 +32,76 @@
   .check.good i { background: #34c76d; }
 
   /* captions: the newest line is the biggest, older ones fade away */
-  .captions { display: flex; flex-direction: column; justify-content: flex-end; gap: 18px; min-width: 0; padding-bottom: 120px; }
-  .cap { display: grid; grid-template-columns: 84px 1fr; gap: 16px; align-items: baseline; }
+  .captions { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; gap: 16px; margin-top: 24px; min-width: 0; }
+  .cap { display: grid; grid-template-columns: 84px 1fr; gap: 16px; align-items: baseline; max-width: 980px; }
   .cap b { font: 600 13px/1 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: 0.1em; }
   .cap.elf b { color: #34c76d; }
   .cap.caller b { color: #8caaff; }
-  .cap span { font-size: 22px; line-height: 1.3; color: rgba(255,255,255,0.4); }
+  .cap span { font-size: 20px; line-height: 1.3; color: rgba(255,255,255,0.4); }
   .cap:nth-last-child(2) span { color: rgba(255,255,255,0.6); }
-  .cap:last-child span { font-size: 34px; line-height: 1.22; letter-spacing: -0.015em; color: #fff; }
+  .cap:last-child span { font-size: 30px; line-height: 1.22; letter-spacing: -0.015em; color: #fff; }
 
   /* verdict takeover */
   .verdict {
-    position: absolute; inset: 0; display: grid; grid-template-columns: 300px 1fr; gap: 40px; align-items: center;
-    padding: 36px 40px; opacity: 0; pointer-events: none; transition: opacity 0.35s;
+    position: absolute; inset: 0; display: flex; flex-direction: column; justify-content: center; gap: 18px;
+    padding: 32px 40px; opacity: 0; pointer-events: none; transition: opacity 0.35s;
   }
   .verdict.show { opacity: 1; }
   .verdict.naughty { background: #6e0a16; }
   .verdict.nice { background: #07462a; }
-  .verdict img { width: 290px; height: 290px; object-fit: contain; }
-  .verdict h2 { all: unset; display: block; font-size: clamp(44px, 6vw, 76px); line-height: 1; font-weight: 600; letter-spacing: -0.03em; }
-  .verdict .tags { margin-top: 22px; display: flex; flex-wrap: wrap; gap: 8px; }
-  .verdict .tags span { font-size: 16px; padding: 6px 10px; background: rgba(0,0,0,0.28); }
+  .verdict .title { display: flex; align-items: center; gap: 18px; }
+  .verdict img { width: 84px; height: 84px; object-fit: contain; }
+  .verdict h2 { all: unset; font-size: clamp(40px, 5.5vw, 68px); line-height: 1; font-weight: 600; letter-spacing: -0.03em; }
+  .verdict .tags { display: flex; flex-wrap: wrap; gap: 8px; }
+  .verdict .tags span { font-size: 15px; padding: 5px 10px; background: rgba(0,0,0,0.28); }
   .stamp {
-    position: absolute; right: 48px; top: 40px; padding: 10px 22px; border: 6px solid currentColor;
-    font: 800 44px/1 "Helvetica Neue", Arial, sans-serif; letter-spacing: 0.08em; transform: rotate(-12deg) scale(2.4); opacity: 0;
+    position: absolute; right: 44px; top: 36px; padding: 8px 18px; border: 5px solid currentColor;
+    font: 800 36px/1 "Helvetica Neue", Arial, sans-serif; letter-spacing: 0.08em; transform: rotate(-12deg) scale(2.4); opacity: 0;
   }
   .verdict.naughty .stamp { color: #ffb3bd; }
   .verdict.nice .stamp { color: #b9f5d0; }
   .verdict.show .stamp { animation: slam 0.32s cubic-bezier(.2,1.6,.4,1) 0.25s forwards; }
   @keyframes slam { to { transform: rotate(-12deg) scale(1); opacity: 0.95; } }
 
-  /* ----- row under the panel ----- */
-  .row { display: grid; grid-template-columns: auto 1fr 1.3fr; gap: 1px; background: var(--line); border: 1px solid var(--line); margin-top: 20px; }
-  .row > div { background: var(--card); padding: 24px; min-width: 0; }
-  .qr { display: flex; gap: 18px; align-items: center; }
-  .qr img { width: 120px; height: 120px; background: #fff; padding: 6px; }
-  .qr small { display: block; color: var(--muted); font-size: 14px; margin-top: 6px; }
-  .qr small.on { color: var(--green); }
-  #callurl { font-size: 15px; color: var(--blue); word-break: break-all; text-decoration: none; }
-  .stats { display: grid; grid-template-columns: repeat(3, 1fr); align-content: center; }
+  /* ----- analytics ----- */
+  .grid { display: grid; gap: 1px; background: var(--line); border: 1px solid var(--line); margin-top: 20px; }
+  .grid > div { background: var(--card); padding: 22px 24px; min-width: 0; }
+  .stats { grid-template-columns: repeat(4, 1fr) auto; }
   .stats b { display: block; font-size: 40px; font-weight: 500; line-height: 1.1; letter-spacing: -0.02em; }
   .stats span { color: var(--muted); font-size: 14px; }
-  #naughty li { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
-  #naughty li .tag { margin: 0; }
-  #naughty .who { color: var(--muted); font-size: 14px; margin-right: 6px; }
+  .stats .red { color: var(--red); }
+  .stats .green { color: var(--green); }
+  .qr { display: flex; gap: 14px; align-items: center; }
+  .qr img { width: 76px; height: 76px; background: #fff; padding: 4px; }
+  .qr small { display: block; color: var(--muted); font-size: 13px; margin-top: 4px; }
+  .qr small.on { color: var(--green); }
+  #callurl { font-size: 14px; color: var(--blue); word-break: break-all; text-decoration: none; }
+  .detail { grid-template-columns: 2fr 1fr; }
+
+  table { width: 100%; border-collapse: collapse; font-size: 15px; }
+  td { padding: 11px 12px 11px 0; border-top: 1px solid var(--line); vertical-align: middle; white-space: nowrap; }
+  tr:first-child td { border-top: 0; padding-top: 0; }
+  td.when, td.len { color: var(--muted); font-variant-numeric: tabular-nums; }
+  td.len { text-align: right; padding-right: 0; }
+  td.tactics { white-space: normal; width: 100%; }
+  td.tactics .tag { margin: 0 6px 0 0; }
+  .out { display: inline-flex; align-items: center; gap: 7px; }
+  .out i { width: 8px; height: 8px; background: var(--muted); }
+  .out.scam i { background: var(--red); }
+  .out.connected i { background: var(--green); }
+  .out.live i { background: var(--blue); }
+
+  .bars { display: flex; flex-direction: column; gap: 12px; }
+  .bar { display: grid; grid-template-columns: 1fr auto; gap: 4px 12px; font-size: 15px; }
+  .bar span:last-of-type { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .bar div { grid-column: 1 / -1; height: 6px; background: var(--soft); }
+  .bar div i { display: block; height: 100%; background: var(--red); }
   #sound.on { background: var(--ink); color: #000; }
 
   @media (max-width: 860px) {
-    .stage, .verdict { grid-template-columns: 1fr; gap: 20px; }
-    .avatar { width: 160px; height: 160px; }
-    .verdict img { width: 160px; height: 160px; }
-    .cap:last-child span { font-size: 26px; }
-    .row { grid-template-columns: 1fr; }
+    .stats { grid-template-columns: 1fr 1fr; }
+    .detail { grid-template-columns: 1fr; }
+    .cap:last-child span { font-size: 24px; }
   }
   @media (prefers-reduced-motion: reduce) {
     .stage .avatar img.on { animation: none !important; }
@@ -124,16 +134,17 @@
     <div class="captions" id="captions"></div>
 
     <div class="verdict" id="verdict">
-      <img id="verdict-face" src="/elf-mad.png" alt="">
-      <div>
-        <h2 id="verdict-title"></h2>
-        <div class="tags" id="verdict-tags"></div>
-      </div>
+      <div class="title"><img id="verdict-face" src="/elf-mad.png" alt=""><h2 id="verdict-title"></h2></div>
+      <div class="tags" id="verdict-tags"></div>
       <div class="stamp" id="verdict-stamp"></div>
     </div>
   </div>
 
-  <div class="row">
+  <div class="grid stats">
+    <div><b id="s-calls">0</b><span>Calls screened</span></div>
+    <div><b id="s-scams" class="red">0</b><span>Scams blocked</span></div>
+    <div><b id="s-family" class="green">0</b><span>Family connected</span></div>
+    <div><b id="s-speed">–</b><span>Avg. time to block</span></div>
     <div class="qr">
       <img src="/qr.svg" alt="QR code that opens the call page">
       <div>
@@ -141,14 +152,16 @@
         <small id="grandma">Grandma offline</small>
       </div>
     </div>
-    <div class="stats">
-      <div><b id="s-calls">0</b><span>Calls</span></div>
-      <div><b id="s-scams">0</b><span>Blocked</span></div>
-      <div><b>0</b><span>Secrets to Grok</span></div>
+  </div>
+
+  <div class="grid detail">
+    <div>
+      <h2>Recent calls</h2>
+      <table><tbody id="log"><tr><td class="empty">No calls yet.</td></tr></tbody></table>
     </div>
     <div>
-      <h2>Naughty list</h2>
-      <ul class="plain" id="naughty"><li class="empty">Empty. Suspicious.</li></ul>
+      <h2>Scam tactics</h2>
+      <div class="bars" id="tactics"><p class="empty">None caught yet.</p></div>
     </div>
   </div>
 </div>
@@ -158,11 +171,73 @@
 <script>
   const $ = (id) => document.getElementById(id);
   const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls || '', textContent: text ?? '' });
-  const stage = $('stage'), captions = $('captions'), status = $('status'), naughty = $('naughty');
-  const stats = { calls: 0, scams: 0 };
+  const stage = $('stage'), captions = $('captions'), status = $('status');
   const MAX_LINES = 4;
+  const OUTCOME = { scam: 'Blocked', connected: 'Connected', declined: 'Turned away', live: 'On the line' };
+  const loadedAt = Date.now();
   let onCall = false, speaker = null, speakingUntil = 0, roasting = false, lastScam = null;
 
+  // ----- analytics: one record per call, rebuilt from the server's event history -----
+  const calls = new Map();
+
+  function record(e) {
+    const at = e.at || Date.now();
+    if (e.type === 'call_start') calls.set(e.callId, { caller: e.caller || 'Caller', start: at, end: null, outcome: 'live', tactics: [] });
+    const call = calls.get(e.callId);
+    if (!call) return;
+    if (e.type === 'scam') call.tactics = e.tactics || [];
+    if (e.type === 'verdict') { call.outcome = e.outcome; call.end = at; }
+    if (e.type === 'call_end') call.end = call.end || at;
+    render();
+  }
+
+  function render() {
+    const all = [...calls.values()];
+    const done = (o) => all.filter((c) => c.outcome === o);
+    const blocked = done('scam');
+    $('s-calls').textContent = all.length;
+    $('s-scams').textContent = blocked.length;
+    $('s-family').textContent = done('connected').length;
+    const avg = blocked.reduce((sum, c) => sum + (c.end - c.start), 0) / (blocked.length || 1);
+    $('s-speed').textContent = blocked.length ? Math.round(avg / 1000) + 's' : '–';
+
+    const rows = all.slice(-8).reverse().map((c) => {
+      const out = el('span', 'out ' + c.outcome);
+      out.append(el('i'), OUTCOME[c.outcome] || c.outcome);
+      const outcome = el('td');
+      outcome.append(out);
+      const tactics = el('td', 'tactics');
+      tactics.append(...c.tactics.slice(0, 3).map((t) => el('span', 'tag', t)));
+      const secs = c.end ? Math.round((c.end - c.start) / 1000) : null;
+      const tr = el('tr');
+      tr.append(
+        el('td', 'when', new Date(c.start).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })),
+        el('td', '', c.caller),
+        outcome,
+        tactics,
+        el('td', 'len', secs === null ? '' : secs + 's'),
+      );
+      return tr;
+    });
+    if (rows.length) $('log').replaceChildren(...rows);
+
+    const counts = {};
+    for (const c of blocked) for (const t of c.tactics) counts[t] = (counts[t] || 0) + 1;
+    const top = Object.entries(counts).sort((a, b) => b[1] - a[1]).slice(0, 5);
+    if (top.length) {
+      $('tactics').replaceChildren(...top.map(([name, n]) => {
+        const bar = el('div', 'bar');
+        const fill = el('i');
+        fill.style.width = (100 * n / blocked.length) + '%';
+        const track = el('div');
+        track.append(fill);
+        bar.append(el('span', '', name), el('span', '', n), track);
+        return bar;
+      }));
+    }
+  }
+
+  // ----- live call panel -----
   ElfWave($('wave'),
     () => (!onCall ? 0.12 : Date.now() < speakingUntil ? 1 : 0.35),
     () => (Date.now() < speakingUntil ? speaker : null));
@@ -216,12 +291,7 @@
     ElfFx.play(kind);
   }
 
-  function bump(key) {
-    stats[key] += 1;
-    $('s-' + key).textContent = stats[key];
-  }
-
-  const handlers = {
+  const live = {
     call_start() {
       onCall = true; roasting = false; lastScam = null;
       $('verdict').classList.remove('show');
@@ -232,7 +302,6 @@
       status.className = 'chip live';
       setState('Picking up');
       setCheck('', '');
-      bump('calls');
     },
     line(e) {
       caption(e.who, e.who === 'elf' ? 'JINGLE' : 'CALLER', e.text);
@@ -256,14 +325,10 @@
       stage.classList.add('roasting');
       face('mad');
       setState('Roasting');
-      naughty.querySelector('.empty')?.remove();
-      const item = el('li');
-      item.append(el('span', 'who', e.caller), ...(e.tactics || []).map((t) => el('span', 'tag', t)));
-      naughty.prepend(item);
     },
     verdict(e) {
       if (e.outcome === 'connected') showVerdict('nice', 'Connected to Grandma.');
-      else if (e.outcome === 'scam') { showVerdict('naughty', 'Scam blocked.', lastScam?.tactics || []); bump('scams'); }
+      else if (e.outcome === 'scam') showVerdict('naughty', 'Scam blocked.', lastScam?.tactics || []);
       else showVerdict('naughty', 'Turned away.');
     },
     call_end() {
@@ -273,11 +338,12 @@
       status.className = 'chip';
     },
     error(e) { setCheck('bad', e.message); },
-    grandma(e) {
-      $('grandma').textContent = e.online ? 'Grandma online' : 'Grandma offline';
-      $('grandma').className = e.online ? 'on' : '';
-    },
   };
+
+  function grandma(e) {
+    $('grandma').textContent = e.online ? 'Grandma online' : 'Grandma offline';
+    $('grandma').className = e.online ? 'on' : '';
+  }
 
   $('sound').onclick = async () => {
     await ElfFx.enableSound();
@@ -290,9 +356,13 @@
     $('callurl').textContent = url.replace(/^https?:\/\//, '');
   });
 
+  // The server replays its recent history on connect: older events only feed
+  // the analytics, so reloading the page doesn't replay old calls on screen.
   new EventSource('/events').onmessage = (msg) => {
     const event = JSON.parse(msg.data);
-    handlers[event.type]?.(event);
+    if (event.type === 'grandma') return grandma(event);
+    record(event);
+    if (!event.at || event.at > loadedAt - 3000) live[event.type]?.(event);
   };
 </script>
 </body>

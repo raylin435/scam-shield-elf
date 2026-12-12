@@ -222,7 +222,9 @@ export class Call {
     if (!quiet && !waitedLongEnough) return;
     f.waiting = true;
     this.line.whenPlayed(() => this.runFinal());
-    this.finalTimer = setTimeout(() => this.runFinal(), 15_000);
+    // Fallback only: the line normally reports when queued audio has played. Grok
+    // streams faster than real time, so a long roast can still be queued here.
+    this.finalTimer = setTimeout(() => this.runFinal(), 60_000);
   }
 
   async runFinal() {
