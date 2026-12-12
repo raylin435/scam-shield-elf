@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Grandma's phone</title>
+<style>
+  :root { --bg: #1a1420; --panel: #251c2e; --line: #43324f; --text: #f6f0fa; --muted: #b9a8c6; --green: #4fd1a1; --red: #ff6b6b; --gold: #f2c14e; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; background: var(--bg); color: var(--text); font: 18px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { width: min(92vw, 420px); text-align: center; padding: 24px; }
+  h1 { font-size: 30px; margin: 0 0 6px; font-weight: 600; }
+  p { color: var(--muted); margin: 0 0 28px; }
+  button { width: 100%; padding: 20px; border-radius: 999px; border: 0; font-size: 22px; font-weight: 600; cursor: pointer; margin-top: 12px; }
+  #power, #answer { background: var(--green); color: #06251b; }
+  #answer, #hang { display: none; }
+  #hang { background: var(--red); color: #2b0a0a; }
+  #status { margin: 28px 0 16px; min-height: 110px; padding: 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
+  #status.ring { border-color: var(--gold); color: var(--gold); }
+  #status.good { border-color: var(--green); color: var(--green); }
+</style>
+</head>
+<body>
+<main>
+  <h1>Grandma's phone</h1>
+  <p>It only rings for callers who knew the family safe word.</p>
+  <div id="status">Switched off.</div>
+  <button id="power">Switch on Grandma's phone</button>
+  <button id="answer">Answer</button>
+  <button id="hang">Hang up</button>
+</main>
+<script src="/audio.js"></script>
+<script>
+  const status = document.getElementById('status');
+  const power = document.getElementById('power');
+  const answer = document.getElementById('answer');
+  const hang = document.getElementById('hang');
+  let ws = null, audio = null, ringer = null;
+
+  function show(text, tone) { status.textContent = text; status.className = tone || ''; }
+  function stopRinging() { clearInterval(ringer); ringer = null; }
+  function idle(text) {
+    stopRinging();
+    audio && audio.setMuted(true);
+    audio && audio.clear();
+    answer.style.display = 'none';
+    hang.style.display = 'none';
+    show(text || 'Quiet. The elf is screening every call.', '');
+  }
+
+  power.onclick = async () => {
+    try {
+      audio = await ElfAudio.start((chunk) => { if (ws && ws.readyState === 1) ws.send(chunk); });
+    } catch (err) {
+      show('The microphone is needed. Allow it and try again.', '');
+      return;
+    }
+    audio.setMuted(true);
+    power.style.display = 'none';
+    ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/grandma-line');
+    ws.binaryType = 'arraybuffer';
+    ws.onopen = () => idle();
+    ws.onmessage = (event) => {
+      if (typeof event.data !== 'string') { audio.play(event.data); return; }
+      const msg = JSON.parse(event.data);
+      if (msg.type === 'ring') {
+        show('Incoming call: a family member who passed the safe word check.', 'ring');
+        answer.style.display = 'block';
+        const ring = () => { audio.beep(880, 0.35); setTimeout(() => audio.beep(660, 0.35), 400); };
+        ring();
+        ringer = setInterval(ring, 1800);
+      }
+      if (msg.type === 'idle') idle(msg.text);
+    };
+    ws.onclose = () => { stopRinging(); show('Disconnected. Reload to switch on again.', ''); };
+  };
+
+  answer.onclick = () => {
+    stopRinging();
+    audio.setMuted(false);
+    ws.send(JSON.stringify({ type: 'answer' }));
+    answer.style.display = 'none';
+    hang.style.display = 'block';
+    show('Connected. Say hello!', 'good');
+  };
+
+  hang.onclick = () => {
+    ws.send(JSON.stringify({ type: 'hangup' }));
+    idle('Call ended.');
+  };
+</script>
+</body>
+</html>

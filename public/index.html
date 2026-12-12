@@ -39,6 +39,10 @@
   #naughty li:last-child { border-bottom: 0; }
   .tag { display: inline-block; font-size: 12px; padding: 2px 8px; margin: 4px 4px 0 0; border-radius: 999px; background: #3a2226; color: #ffb3b3; }
   .empty { color: var(--muted); }
+  .qr { display: grid; grid-template-columns: 132px 1fr; gap: 4px 16px; align-items: center; }
+  .qr h2 { grid-column: 1 / -1; }
+  .qr img { width: 132px; height: 132px; background: #fff; border-radius: 8px; padding: 6px; }
+  #grandma.on { color: var(--green); }
   @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
 </style>
 </head>
@@ -54,6 +58,11 @@
     <div id="lines"><div class="line note">No calls yet.</div></div>
   </section>
   <div class="side">
+    <section class="qr">
+      <h2>Call Grandma</h2>
+      <img src="/qr.svg" alt="QR code that opens the call page">
+      <div>Scan to call from your phone<br><span id="grandma" class="empty">Grandma's phone is off</span></div>
+    </section>
     <section>
       <h2>What Grok was given</h2>
       <ul id="sees">
@@ -122,6 +131,11 @@
     },
     call_end() { status.textContent = 'Waiting for a call'; status.className = ''; },
     error(e) { addLine('note bad', e.message); },
+    grandma(e) {
+      const node = $('grandma');
+      node.textContent = e.online ? "Grandma's phone is on" : "Grandma's phone is off";
+      node.className = e.online ? 'on' : 'empty';
+    },
   };
 
   new EventSource('/events').onmessage = (msg) => {

@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Call Grandma</title>
+<style>
+  :root { --bg: #0f1a17; --panel: #172622; --line: #26403a; --text: #eef5f2; --muted: #9db5ad; --green: #4fd1a1; --red: #ff6b6b; --gold: #f2c14e; }
+  * { box-sizing: border-box; }
+  body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; background: var(--bg); color: var(--text); font: 18px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { width: min(92vw, 420px); text-align: center; padding: 24px; }
+  h1 { font-size: 30px; margin: 0 0 6px; font-weight: 600; }
+  p { color: var(--muted); margin: 0 0 28px; }
+  button { width: 100%; padding: 20px; border-radius: 999px; border: 0; font-size: 22px; font-weight: 600; cursor: pointer; }
+  #dial { background: var(--green); color: #06251b; }
+  #hang { background: var(--red); color: #2b0a0a; display: none; }
+  #status { margin: 28px 0; min-height: 96px; padding: 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
+  #status.good { border-color: var(--green); color: var(--green); }
+  #status.bad { border-color: var(--red); color: var(--red); }
+  #status.live { border-color: var(--gold); color: var(--gold); }
+  small { display: block; margin-top: 22px; color: var(--muted); font-size: 14px; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Call Grandma</h1>
+  <p>Her calls are screened by an elf. Family knows the safe word.</p>
+  <div id="status">Tap to call. Your browser will ask to use the microphone.</div>
+  <button id="dial">Call Grandma</button>
+  <button id="hang">Hang up</button>
+  <small>Scam-Shield Elf: Grok on the line, safe word kept in 1Password.</small>
+</main>
+<script src="/audio.js"></script>
+<script>
+  const status = document.getElementById('status');
+  const dial = document.getElementById('dial');
+  const hang = document.getElementById('hang');
+  let ws = null, audio = null, ended = false;
+
+  function show(text, tone) {
+    status.textContent = text;
+    status.className = tone || '';
+  }
+  function inCall(active) {
+    dial.style.display = active ? 'none' : 'block';
+    hang.style.display = active ? 'block' : 'none';
+    dial.textContent = 'Call again';
+  }
+  function cleanup() {
+    if (audio) { audio.stop(); audio = null; }
+    if (ws) { try { ws.close(); } catch {} ws = null; }
+    inCall(false);
+  }
+
+  dial.onclick = async () => {
+    ended = false;
+    inCall(true);
+    show('Connecting…', 'live');
+    try {
+      audio = await ElfAudio.start((chunk) => { if (ws && ws.readyState === 1) ws.send(chunk); });
+    } catch (err) {
+      show('The microphone is needed to make a call. Allow it and try again.', 'bad');
+      cleanup();
+      return;
+    }
+    ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/web-call');
+    ws.binaryType = 'arraybuffer';
+    ws.onopen = () => show('Ringing… the elf is picking up.', 'live');
+    ws.onmessage = (event) => {
+      if (typeof event.data !== 'string') {
+        if (status.textContent.startsWith('Ringing… the elf')) show('You are talking to Grandma\'s elf.', 'live');
+        audio && audio.play(event.data);
+        return;
+      }
+      const msg = JSON.parse(event.data);
+      if (msg.type === 'clear') audio && audio.clear();
+      if (msg.type === 'mark') {
+        const socket = ws;
+        setTimeout(() => { if (socket.readyState === 1) socket.send(JSON.stringify({ type: 'mark' })); }, (audio ? audio.remainingMs() : 0) + 200);
+      }
+      if (msg.type === 'status') show(msg.text, msg.state === 'bridged' ? 'good' : 'live');
+      if (msg.type === 'end') {
+        ended = true;
+        show(msg.text, msg.outcome === 'connected' ? 'good' : 'bad');
+        setTimeout(cleanup, (audio ? audio.remainingMs() : 0) + 400);
+      }
+    };
+    ws.onclose = () => {
+      if (!ended) show('Call ended.', '');
+      cleanup();
+    };
+    ws.onerror = () => show('Could not reach the elf. Try again.', 'bad');
+  };
+
+  hang.onclick = () => {
+    ended = true;
+    show('You hung up.', '');
+    cleanup();
+  };
+</script>
+</body>
+</html>

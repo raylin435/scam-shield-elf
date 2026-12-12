@@ -4,13 +4,20 @@ An elf that answers Grandma's phone. Callers must give the family safe word, whi
 
 Built at Santa's Agenthon (1Password x Grok Bot), December 12, 2026.
 
+## Two ways to call
+
+- **Browser call:** open `/call` on a phone (the dashboard shows a QR code), tap **Call Grandma** and talk. Grandma's phone is the `/grandma` page on another device; it only rings for callers who passed the check.
+- **Phone call:** a Twilio number whose voice webhook points at `/voice`. Needs a Twilio account that is allowed to buy a number.
+
+Both use the same elf, the same tools and the same 1Password check.
+
 ## How it works
 
-1. Someone calls Grandma's number (a Twilio number).
-2. Twilio streams the call audio to this server, which relays it to Grok's realtime voice model.
+1. Someone calls Grandma, from the browser page or by dialling the Twilio number.
+2. The call audio is streamed to this server, which relays it to Grok's realtime voice model.
 3. Grok greets the caller and asks for the family safe word.
 4. Grok calls `verify_safe_word` with what the caller said. The server compares it with the value from 1Password and answers only "match" or "no match".
-5. On a match the server tells Twilio to connect the caller to Grandma's real phone. Otherwise Grok roasts the caller and hangs up.
+5. On a match the server connects the caller to Grandma (her `/grandma` page, or her real phone through Twilio). Otherwise Grok roasts the caller and hangs up.
 
 Grok has four tools: `verify_safe_word`, `connect_to_grandma`, `report_scam`, `end_call`. `connect_to_grandma` is refused by the server unless the safe word matched on that call, so talking Grok round does not open the door.
 
@@ -19,7 +26,8 @@ Grok has four tools: `verify_safe_word`, `connect_to_grandma`, `report_scam`, `e
 - **1Password Environments and `op run`**: every secret (xAI key, Twilio credentials, the family safe word, Grandma's number) lives in one 1Password Environment and is injected into the server process at start. There is no `.env` file.
 - **1Password CLI** 2.41 or later.
 - **Grok realtime voice** (`grok-voice-latest`) for the conversation, tool calling and the roast.
-- **Twilio Programmable Voice and Media Streams** for the phone number and call audio.
+- **xAI text-to-speech** in the automated call test.
+- **Twilio Programmable Voice and Media Streams** for the optional phone number.
 
 ## What stays secret
 
@@ -39,7 +47,7 @@ Known limits:
 
 ## Run it
 
-Needs Node 20 or later, the 1Password app and CLI, a Twilio number, an xAI API key and a tunnel (ngrok or cloudflared).
+Needs Node 20 or later, the 1Password app and CLI, an xAI API key and a tunnel (ngrok or cloudflared). A Twilio number is optional.
 
 1. `npm install`
 2. Import `scam-shield.env.template` into a 1Password Environment called `scam-shield`, fill in the real values there, and copy the environment ID.
@@ -48,8 +56,8 @@ Needs Node 20 or later, the 1Password app and CLI, a Twilio number, an xAI API k
    op run --environment <environment-id> -- npm start
    ```
 4. Start a tunnel to port 3000, for example `cloudflared tunnel --url http://localhost:3000`.
-5. In the Twilio console, set the number's voice webhook to `https://<tunnel-host>/voice` (HTTP POST).
-6. Open `https://<tunnel-host>/` for the live dashboard, then call the number.
+5. Open `https://<tunnel-host>/` for the live dashboard and scan its QR code to call from a phone. Open `https://<tunnel-host>/grandma` on another device to be Grandma.
+6. Optional phone line: set the Twilio number's voice webhook to `https://<tunnel-host>/voice` (HTTP POST), or run `node scripts/set-webhook.js https://<tunnel-host>` through `op run`.
 
 ## Test it without any accounts
 
@@ -58,6 +66,18 @@ npm test
 ```
 
 This drives two calls through the real server with a pretend Grok and a pretend Twilio. It checks that a scammer is blocked after two wrong attempts, that family is connected, that a transfer is refused before verification, and that neither the safe word nor Grandma's number appears in anything sent to Grok or to the dashboard.
+
+## Test it against live Grok, hands free
+
+With the server running, these place a real browser call using synthesised caller speech:
+
+```bash
+op run --environment <environment-id> -- node scripts/webcall-test.js scam
+```
+
+```bash
+op run --environment <environment-id> -- node scripts/webcall-test.js family
+```
 
 ## Try to break it
 

@@ -1,16 +1,25 @@
-// One phone call: relays audio between Twilio and Grok's realtime voice
-// session, and runs the tools Grok asks for.
+// One call: relays audio between the caller's line (a Twilio phone call or a
+// browser call) and Grok's realtime voice session, and runs the tools Grok
+// asks for.
+//
+// A "line" is how we reach the caller:
+//   format          audio format Grok should use on this line
+//   sendAudio(b64)  play audio to the caller
+//   clear()         drop audio that is queued but not yet played
+//   whenPlayed(fn)  call fn once everything sent so far has been heard
+//   transfer()      hand the caller to Grandma
+//   hangUp(outcome) end the call
 
 import WebSocket from 'ws';
 import { INSTRUCTIONS, TOOLS, VOICE } from './elf.js';
-import { checkSafeWord, connectCallerToGrandma, hangUp, redact, xaiHeaders } from './vault.js';
+import { checkSafeWord, redact, xaiHeaders } from './vault.js';
 
 const MAX_ATTEMPTS = 2;
 const MAX_CALL_MS = 150_000;
 
 export class Call {
-  constructor({ twilio, streamSid, callSid, caller, bus, xaiUrl, dryRun }) {
-    Object.assign(this, { twilio, streamSid, callSid, caller, bus, xaiUrl, dryRun });
+  constructor({ line, callId, caller, bus, xaiUrl }) {
+    Object.assign(this, { line, callId, caller, bus, xaiUrl });
     this.verified = false;
     this.attempts = 0;
     this.reported = false;
@@ -21,11 +30,11 @@ export class Call {
   }
 
   emit(type, data = {}) {
-    this.bus.publish({ type, callId: this.callSid, ...data });
+    this.bus.publish({ type, callId: this.callId, ...data });
   }
 
   start() {
-    this.emit('call_start', { caller: maskNumber(this.caller) });
+    this.emit('call_start', { caller: this.caller });
     this.grok = new WebSocket(this.xaiUrl, { headers: xaiHeaders() });
     this.grok.on('open', () => {
       const session = {
@@ -34,8 +43,8 @@ export class Call {
         turn_detection: { type: 'server_vad' },
         tools: TOOLS,
         audio: {
-          input: { format: { type: 'audio/pcmu' } },
-          output: { format: { type: 'audio/pcmu' } },
+          input: { format: this.line.format },
+          output: { format: this.line.format },
         },
       };
       if (process.env.XAI_TRANSCRIBE_MODEL) {
@@ -81,18 +90,10 @@ export class Call {
     if (this.grok?.readyState === WebSocket.OPEN) this.grok.send(JSON.stringify(obj));
   }
 
-  toTwilio(obj) {
-    if (this.twilio.readyState === WebSocket.OPEN) this.twilio.send(JSON.stringify(obj));
-  }
+  // ----- from the caller -----
 
-  // ----- from Twilio -----
-
-  onCallerAudio(payload) {
-    if (this.greeted) this.toGrok({ type: 'input_audio_buffer.append', audio: payload });
-  }
-
-  onMark(name) {
-    if (name === 'final') this.runFinal();
+  onCallerAudio(base64) {
+    if (this.greeted && !this.closed) this.toGrok({ type: 'input_audio_buffer.append', audio: base64 });
   }
 
   // ----- from Grok -----
@@ -107,11 +108,11 @@ export class Call {
         if (!event.delta) break;
         this.lastAudioAt = Date.now();
         if (this.final) this.final.heardAudio = true;
-        this.toTwilio({ event: 'media', streamSid: this.streamSid, media: { payload: event.delta } });
+        this.line.sendAudio(event.delta);
         break;
       case 'input_audio_buffer.speech_started':
         // Caller started talking: drop whatever the elf still had queued.
-        if (!this.final) this.toTwilio({ event: 'clear', streamSid: this.streamSid });
+        if (!this.final) this.line.clear();
         break;
       case 'response.output_audio_transcript.done':
       case 'response.audio_transcript.done':
@@ -178,7 +179,7 @@ export class Call {
         this.emit('scam', {
           tactics: (Array.isArray(args.tactics) ? args.tactics : []).map((t) => redact(t)).slice(0, 6),
           summary: redact(args.summary || ''),
-          caller: maskNumber(this.caller),
+          caller: this.caller,
         });
         return { result: { logged: true }, speak: true };
       }
@@ -195,20 +196,19 @@ export class Call {
 
   finish(action, reason) {
     if (this.final) return;
-    this.final = { action, reason, since: Date.now(), heardAudio: false, markSent: false, done: false };
+    this.final = { action, reason, since: Date.now(), heardAudio: false, waiting: false, done: false };
   }
 
   checkFinal() {
     const f = this.final;
-    if (!f || f.markSent) return;
+    if (!f || f.waiting) return;
     const now = Date.now();
     const quiet = f.heardAudio && now - this.lastAudioAt > 1200;
     const waitedLongEnough = now - f.since > 3500;
     if (!quiet && !waitedLongEnough) return;
-    f.markSent = true;
-    // Twilio echoes the mark back when everything queued before it has played.
-    this.toTwilio({ event: 'mark', streamSid: this.streamSid, mark: { name: 'final' } });
-    this.finalTimer = setTimeout(() => this.runFinal(), 12_000);
+    f.waiting = true;
+    this.line.whenPlayed(() => this.runFinal());
+    this.finalTimer = setTimeout(() => this.runFinal(), 15_000);
   }
 
   async runFinal() {
@@ -216,17 +216,14 @@ export class Call {
     if (!f || f.done) return;
     f.done = true;
     clearTimeout(this.finalTimer);
+    const outcome = f.action === 'transfer' ? 'connected' : this.reported ? 'scam' : 'declined';
     try {
-      if (f.action === 'transfer') {
-        if (!this.dryRun) await connectCallerToGrandma(this.callSid);
-        this.emit('verdict', { outcome: 'connected', reason: f.reason });
-      } else {
-        if (!this.dryRun) await hangUp(this.callSid);
-        this.emit('verdict', { outcome: this.reported ? 'scam' : 'declined', reason: f.reason });
-      }
+      if (f.action === 'transfer') await this.line.transfer();
+      else await this.line.hangUp(outcome);
+      this.emit('verdict', { outcome, reason: f.reason });
     } catch (err) {
-      console.error('[twilio] could not finish the call:', err.message);
-      this.emit('error', { message: 'Twilio could not finish the call' });
+      console.error('[line] could not finish the call:', err.message);
+      this.emit('error', { message: 'Could not finish the call' });
     }
     this.close();
   }

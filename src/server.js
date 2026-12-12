@@ -1,4 +1,4 @@
-// Web server: Twilio's webhook, the audio stream, and the live dashboard.
+// Web server: the dashboard, browser calls, Twilio's webhook and audio stream.
 
 import crypto from 'node:crypto';
 import { readFile } from 'node:fs/promises';
@@ -6,10 +6,13 @@ import { fileURLToPath } from 'node:url';
 import Fastify from 'fastify';
 import formbody from '@fastify/formbody';
 import websocket from '@fastify/websocket';
-import { Call } from './call.js';
-import { assertSecrets, isFromTwilio, isOurAccount } from './vault.js';
+import QRCode from 'qrcode';
+import { Call, maskNumber } from './call.js';
+import { registerWebCalls } from './web.js';
+import { assertSecrets, connectCallerToGrandma, hangUp, isFromTwilio, isOurAccount } from './vault.js';
 
 const DEFAULT_XAI_URL = 'wss://api.x.ai/v1/realtime?model=grok-voice-latest';
+const PAGES = { '/': 'index.html', '/call': 'call.html', '/grandma': 'grandma.html' };
 
 function makeBus() {
   const history = [];
@@ -34,7 +37,8 @@ export async function buildApp(options = {}) {
   const xaiUrl = options.xaiUrl || process.env.XAI_REALTIME_URL || DEFAULT_XAI_URL;
   const signatureMode = process.env.TWILIO_SIGNATURE || 'enforce';
   const checkSignature = !dryRun && signatureMode !== 'off';
-  assertSecrets({ dryRun });
+  const phoneEnabled = dryRun || Boolean(process.env.TWILIO_ACCOUNT_SID && process.env.TWILIO_AUTH_TOKEN);
+  assertSecrets({ dryRun: true });
 
   const bus = makeBus();
   // Call events are already redacted, so they are safe to log.
@@ -52,9 +56,23 @@ export async function buildApp(options = {}) {
 
   app.get('/health', async () => ({ ok: true }));
 
-  app.get('/', async (req, reply) => {
-    const file = fileURLToPath(new URL('../public/index.html', import.meta.url));
-    reply.type('text/html').send(await readFile(file, 'utf8'));
+  for (const [route, file] of Object.entries(PAGES)) {
+    app.get(route, async (req, reply) => {
+      const path = fileURLToPath(new URL(`../public/${file}`, import.meta.url));
+      reply.type('text/html').send(await readFile(path, 'utf8'));
+    });
+  }
+  app.get('/audio.js', async (req, reply) => {
+    const path = fileURLToPath(new URL('../public/audio.js', import.meta.url));
+    reply.type('text/javascript').send(await readFile(path, 'utf8'));
+  });
+
+  // QR code that opens the browser call page on a phone.
+  app.get('/qr.svg', async (req, reply) => {
+    const host = publicHost(req);
+    const scheme = /^(localhost|127\.)/.test(host) ? 'http' : 'https';
+    const svg = await QRCode.toString(`${scheme}://${host}/call`, { type: 'svg', margin: 1 });
+    reply.type('image/svg+xml').send(svg);
   });
 
   app.get('/events', (req, reply) => {
@@ -74,8 +92,14 @@ export async function buildApp(options = {}) {
     });
   });
 
+  // ----- browser calls -----
+  registerWebCalls(app, { bus, xaiUrl });
+
+  // ----- phone calls through Twilio -----
+
   // Twilio calls this when the phone number rings.
   app.post('/voice', async (req, reply) => {
+    if (!phoneEnabled) return reply.code(503).send('Phone line is not configured');
     const host = publicHost(req);
     const params = req.body || {};
     if (checkSignature) {
@@ -86,11 +110,11 @@ export async function buildApp(options = {}) {
         const ours = isOurAccount(params.AccountSid);
         console.warn(
           `[voice] signature mismatch (header ${signature ? 'present' : 'missing'}, hosts tried: ${hosts.join(', ')}, ` +
-            `account ${ours ? 'matches' : 'does not match'}, fields: ${Object.keys(params).join(',')})`
+            `account ${ours ? 'matches' : 'does not match'})`
         );
         // TWILIO_SIGNATURE=warn lets a call through when only the signature
-        // fails but the webhook names our own Twilio account. Used for trial
-        // numbers; the default is to refuse.
+        // fails but the webhook names our own Twilio account. The default is
+        // to refuse.
         if (signatureMode !== 'warn' || !ours) return reply.code(403).send('Forbidden');
       }
     }
@@ -110,6 +134,10 @@ export async function buildApp(options = {}) {
   // Twilio streams the call audio here.
   app.get('/media', { websocket: true }, (socket) => {
     let call = null;
+    let line = null;
+    const send = (obj) => {
+      if (socket.readyState === 1) socket.send(JSON.stringify(obj));
+    };
     socket.on('message', (raw) => {
       let msg;
       try {
@@ -126,20 +154,25 @@ export async function buildApp(options = {}) {
           socket.close();
           return;
         }
-        call = new Call({
-          twilio: socket,
-          streamSid: msg.start.streamSid,
-          callSid: msg.start.callSid,
-          caller: custom.caller,
-          bus,
-          xaiUrl,
-          dryRun,
-        });
+        const { streamSid, callSid } = msg.start;
+        line = {
+          format: { type: 'audio/pcmu' },
+          sendAudio: (payload) => send({ event: 'media', streamSid, media: { payload } }),
+          clear: () => send({ event: 'clear', streamSid }),
+          whenPlayed(fn) {
+            // Twilio echoes the mark back once everything before it has played.
+            this.onPlayed = fn;
+            send({ event: 'mark', streamSid, mark: { name: 'final' } });
+          },
+          transfer: () => (dryRun ? null : connectCallerToGrandma(callSid)),
+          hangUp: () => (dryRun ? null : hangUp(callSid)),
+        };
+        call = new Call({ line, callId: callSid, caller: maskNumber(custom.caller), bus, xaiUrl });
         call.start();
       } else if (msg.event === 'media' && call) {
         call.onCallerAudio(msg.media.payload);
-      } else if (msg.event === 'mark' && call) {
-        call.onMark(msg.mark?.name);
+      } else if (msg.event === 'mark' && line?.onPlayed) {
+        line.onPlayed();
       } else if (msg.event === 'stop' && call) {
         call.close();
       }
@@ -156,7 +189,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     .then((app) => app.listen({ port, host: '0.0.0.0' }))
     .then(() => {
       console.log(`Scam-Shield Elf is listening on http://localhost:${port}`);
-      console.log('Point your Twilio number\'s voice webhook at  https://<your-tunnel>/voice  (HTTP POST)');
+      console.log('Dashboard: /   Browser call: /call   Grandma\'s phone: /grandma   Twilio webhook: /voice');
     })
     .catch((err) => {
       console.error(err.message);
