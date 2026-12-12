@@ -4,4 +4,7 @@ node_modules/
 *.env
 .DS_Store
 .claude/
+
+.family-keys.json*
+.models/
 voice-samples/

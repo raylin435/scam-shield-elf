@@ -23,94 +23,111 @@
   <div class="hero">
     <p class="eyebrow">Protected line</p>
     <h1>Grandma's phone.</h1>
-    <p class="sub">It only rings for callers who knew the family safe word.</p>
+    <p class="sub">Only enrolled family passkeys can ring this phone.</p>
     <div class="rule"></div>
   </div>
   <div class="panel stage">
     <canvas id="wave"></canvas>
     <div class="inner">
       <div class="meta"><span>Line</span><span id="state">Off</span></div>
-      <p id="status">Switched off.</p>
+      <p id="status">Connecting…</p>
     </div>
   </div>
   <div class="actions">
-    <button id="power" class="btn dark big">Switch on Grandma's phone</button>
     <button id="answer" class="btn dark big">Answer</button>
     <button id="hang" class="btn danger big plain">Hang up</button>
   </div>
-  <footer>The elf screens every call. Grandma's number is never shared with Grok.</footer>
+  <footer>Your microphone turns on when you answer. Keep this page open.</footer>
 </div>
 <script src="/audio.js"></script>
 <script src="/wave.js"></script>
 <script>
   const status = document.getElementById('status');
   const state = document.getElementById('state');
-  const power = document.getElementById('power');
-  const answer = document.getElementById('answer');
-  const hang = document.getElementById('hang');
-  let ws = null, audio = null, ringer = null, talking = false;
-  ElfWave(document.getElementById('wave'), () => (ringer ? 0.8 : talking ? (audio && audio.speaking() ? 1 : 0.4) : 0.12));
-
-  function show(text, tone, label) {
-    status.textContent = text;
-    status.className = tone || '';
-    if (label) state.textContent = label;
+  const answer = document.querySelector('#answer'), hang = document.querySelector('#hang');
+  let ws, audio, current, timer, bell;
+  ElfWave(document.querySelector('#wave'), () => audio ? (audio.speaking() ? 1 : .4) : current ? .7 : .12);
+  function show(label,text,tone=''){
+    state.textContent=label;
+    status.textContent=text;
+    status.className=tone;
   }
-  function stopRinging() { clearInterval(ringer); ringer = null; }
-  function idle(text) {
-    stopRinging();
-    talking = false;
-    audio && audio.setLive(false);
-    audio && audio.setMuted(true);
-    audio && audio.clear();
-    answer.style.display = 'none';
-    hang.style.display = 'none';
-    show(text || 'Quiet. The elf is screening every call.', '', 'Guarded');
+  function stopBell(){
+    clearInterval(timer);
+    bell?.close();
+    bell=null;
   }
-
-  power.onclick = async () => {
-    try {
-      audio = await ElfAudio.start((chunk) => { if (ws && ws.readyState === 1) ws.send(chunk); });
-    } catch (err) {
-      show('The microphone is needed. Allow it and try again.', '', 'Blocked');
-      return;
+  function idle(){
+    stopBell();
+    current=null;
+    audio?.stop();
+    audio=null;
+    answer.style.display=hang.style.display='none';
+    show('Ready','Waiting for a family call.');
+  }
+  function ring(msg){
+    current=msg;
+    answer.disabled=false;
+    answer.style.display=hang.style.display='inline-flex';
+    hang.textContent='Decline';
+    show('Family passkey verified',msg.familyName+' is calling.','ring');
+    bell=new AudioContext();
+    function beep(){
+      const osc=bell.createOscillator(), gain=bell.createGain();
+      gain.gain.value=.12;
+      osc.frequency.value=660;
+      osc.connect(gain).connect(bell.destination);
+      osc.start();
+      osc.stop(bell.currentTime+.4);
     }
-    audio.setMuted(true);
-    power.style.display = 'none';
-    ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host + '/grandma-line');
-    ws.binaryType = 'arraybuffer';
-    ws.onopen = () => idle();
-    ws.onmessage = (event) => {
-      if (typeof event.data !== 'string') { audio.play(event.data); return; }
-      const msg = JSON.parse(event.data);
-      if (msg.type === 'ring') {
-        show('Incoming call from a family member who passed the safe word check.', 'ring', 'Ringing');
-        answer.style.display = 'inline-flex';
-        const ring = () => { audio.beep(880, 0.35); setTimeout(() => audio.beep(660, 0.35), 400); };
-        ring();
-        ringer = setInterval(ring, 1800);
-      }
-      if (msg.type === 'idle') idle(msg.text);
+    beep();
+    timer=setInterval(beep,1800);
+  }
+  function connect(){
+    ws=new WebSocket('ws://'+location.host+'/grandma-line');
+    ws.binaryType='arraybuffer';
+    ws.onopen=()=>{
+      idle();
     };
-    ws.onclose = () => { stopRinging(); talking = false; show('Disconnected. Reload to switch on again.', '', 'Off'); };
+    ws.onmessage=({data})=>{
+      if(typeof data!=='string') return audio?.play(data);
+      const msg=JSON.parse(data);
+      if(msg.type==='idle') idle();
+      if(msg.type==='ring') ring(msg);
+    };
+    ws.onclose=event=>{
+      idle();
+      if(event.code===4001)return show('Paused','Another phone is open. Reload here to take over.');
+      show('Offline','Reconnecting…');
+      setTimeout(connect,2000);
+    };
+  }
+  answer.onclick=async()=>{
+    const call=current, socket=ws;
+    answer.disabled=true;
+    stopBell();
+    try {
+      const mic=await ElfAudio.start(chunk=>{
+        if(audio && call===current && socket.readyState===1) socket.send(chunk);
+      });
+      if(current!==call || socket.readyState!==1) return mic.stop();
+      audio=mic;
+      audio.setLive(true);
+      socket.send(JSON.stringify({type:'answer',callId:call.callId}));
+      answer.style.display='none';
+      hang.textContent='Hang up';
+      show('Connected','Talking to '+call.familyName,'good');
+    } catch {
+      if(current!==call)return;
+      answer.disabled=false;
+      show('Microphone blocked','Allow microphone access and tap Answer again.');
+    }
   };
-
-  answer.onclick = () => {
-    stopRinging();
-    talking = true;
-    audio.clear();
-    audio.setLive(true);
-    audio.setMuted(false);
-    ws.send(JSON.stringify({ type: 'answer' }));
-    answer.style.display = 'none';
-    hang.style.display = 'inline-flex';
-    show('Connected. Say hello!', 'good', 'On call');
+  hang.onclick=()=>{
+    if(current && ws.readyState===1) ws.send(JSON.stringify({type:'hangup',callId:current.callId}));
+    idle();
   };
-
-  hang.onclick = () => {
-    ws.send(JSON.stringify({ type: 'hangup' }));
-    idle('Call ended.');
-  };
+  connect();
 </script>
 </body>
 </html>

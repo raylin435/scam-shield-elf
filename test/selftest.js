@@ -34,7 +34,7 @@ mock.on('connection', (ws) => {
   let script = null;
   let step = 0;
   const say = (text) => {
-    ws.send(JSON.stringify({ type: 'response.output_audio.delta', delta: 'AAAA' }));
+    ws.send(JSON.stringify({ type: 'response.output_audio.delta', delta: Buffer.alloc(1920).toString('base64') }));
     ws.send(JSON.stringify({ type: 'response.output_audio_transcript.done', transcript: text }));
   };
   const tool = (name, args) =>
@@ -58,7 +58,7 @@ mock.on('connection', (ws) => {
     family: [
       () => tool('verify_safe_word', { phrase: 'um purple reindeer pancakes' }),
       (out) => { assert.deepEqual(out, { match: true }); tool('connect_to_grandma', {}); },
-      (out) => { assert.equal(out.ok, true); say('Putting you through to Grandma now.'); },
+      (out) => { assert.equal(out.ok, false); assert.equal(out.passkey_required,true); say('Use your family passkey.'); },
     ],
   };
   ws.on('message', (raw) => {
@@ -117,8 +117,29 @@ async function placeCall(callSid, audio) {
 }
 
 assert.equal(await placeCall('CA_scammer', 'U0NBTQ=='), 'scam');
-assert.equal(await placeCall('CA_family', 'RkFNSUxZ'), 'connected');
+assert.equal(await placeCall('CA_family', 'RkFNSUxZ'), 'passkey_required');
 
+// Drive the actual browser endpoint through a tool call and dashboard event.
+const web = new WebSocket(`ws://127.0.0.1:${port}/web-call`);
+await new Promise((resolve, reject) => {
+  let spoke = false;
+  const timeout = setTimeout(() => reject(new Error('browser screening timeout')), 15000);
+  web.on('message', (data, binary) => {
+    if (binary) {
+      if (!spoke) web.send(Buffer.from('SCAM'));
+      spoke = true;
+      return;
+    }
+    const msg = JSON.parse(data);
+    if (msg.type === 'mark') web.send(JSON.stringify({ type: 'mark' }));
+    if (msg.type === 'end') {
+      assert.equal(msg.outcome, 'scam');
+      clearTimeout(timeout);
+      resolve();
+    }
+  });
+});
+web.close();
 // A stream without a ticket from /voice is refused.
 const stray = new WebSocket(`ws://127.0.0.1:${port}/media`);
 await new Promise((r) => stray.once('open', r));
@@ -141,5 +162,5 @@ assert.deepEqual(scam.tactics, ['urgency', 'gift cards']);
 
 await app.close();
 mock.close();
-console.log('All checks passed: scammer blocked, family connected, no secrets leaked.');
+console.log('All checks passed: scammer blocked, word alone blocked, no secrets leaked.');
 process.exit(0);

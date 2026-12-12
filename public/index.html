@@ -63,6 +63,11 @@
   .verdict.show .stamp { animation: slam 0.32s cubic-bezier(.2,1.6,.4,1) 0.25s forwards; }
   @keyframes slam { to { transform: rotate(-12deg) scale(1); opacity: 0.95; } }
 
+  #inviteForm { display:flex; gap:12px; flex-wrap:wrap; align-items:center; margin:14px 0; }
+  #adminNote { color:var(--muted); font-size:14px; }
+  #invitation { margin:16px 0; }
+  #inviteLink { color:var(--blue); }
+  #members p { margin:10px 0; }
   /* ----- analytics ----- */
   .grid { display: grid; gap: 1px; background: var(--line); border: 1px solid var(--line); margin-top: 20px; }
   .grid > div { background: var(--card); padding: 22px 24px; min-width: 0; }
@@ -155,15 +160,32 @@
     <div><b id="s-family" class="green">0</b><span>Family connected</span></div>
     <div><b id="s-speed">–</b><span>Avg. time to block</span></div>
     <div class="qr">
-      <img src="/qr.svg" alt="QR code that opens the call page">
+      <img id="phoneQR" hidden alt="QR code that opens the call page">
       <div>
-        <a id="callurl" href="/call"></a>
+        <small id="phoneHint"></small><a id="callurl" href="/call"></a>
         <small id="grandma">Grandma offline</small>
       </div>
     </div>
   </div>
 
-  <p style="margin: 14px 2px 0; color: var(--muted); font-size: 14px;">The safe word, Grandma's number and every key stay in a 1Password Environment. Grok is told only &ldquo;match&rdquo; or &ldquo;no match&rdquo;.</p>
+  <p style="margin: 14px 2px 0; color: var(--muted); font-size: 14px;"><span id="verdictsub">Grok hears screened calls. Only an enrolled family passkey can ring Grandma.</span></p>
+
+  <section class="grid"><div>
+    <h2>Family passkeys</h2>
+    <p>Only share this private invitation with the person you know. The first person to redeem it gets the name below.</p>
+    <form id="inviteForm">
+      <input id="memberName" required maxlength="36" placeholder="Family member’s name" aria-label="Family member’s name" style="padding:12px;font-size:16px">
+      <button class="btn dark">Create private invite</button>
+      <label><input type="checkbox" id="localOnly"> On this computer</label>
+      <label id="voiceLabel" hidden><input type="checkbox" id="voice"> Require voice match too (this computer only, session expires on exit)</label>
+    </form>
+    <p id="adminNote" role="status"></p>
+    <div id="invitation" hidden>
+      <img id="inviteQR" alt="Single-use family passkey invitation">
+      <p><a id="inviteLink" target="_blank" rel="noreferrer">Open invitation</a> · Expires in five minutes · <button id="cancelInvite">Cancel</button></p>
+    </div>
+    <div id="members"></div>
+  </div></section>
 
   <div class="grid detail">
     <div>
@@ -191,7 +213,7 @@
   const el = (tag, cls, text) => Object.assign(document.createElement(tag), { className: cls || '', textContent: text ?? '' });
   const stage = $('stage'), captions = $('captions'), status = $('status');
   const MAX_LINES = 4;
-  const OUTCOME = { scam: 'Blocked', connected: 'Connected', declined: 'Turned away', live: 'On the line' };
+  const OUTCOME = { passkey_required: 'Passkey required', ringing: 'Ringing', missed: 'Missed', scam: 'Blocked', connected: 'Connected', declined: 'Turned away', live: 'On the line' };
   const loadedAt = Date.now();
   let onCall = false, speaker = null, speakingUntil = 0, roasting = false, lastScam = null, roast = [];
 
@@ -201,8 +223,11 @@
   function record(e) {
     const at = e.at || Date.now();
     if (e.type === 'call_start') calls.set(e.callId, { caller: e.caller || 'Caller', start: at, end: null, outcome: 'live', tactics: [] });
+    if (e.type === 'family_ring') calls.set(e.callId, {caller:e.name, start:at, end:null, outcome:'ringing', tactics:[], family:true});
     const call = calls.get(e.callId);
     if (!call) return;
+    if (e.type === 'family_answer') call.outcome='connected';
+    if (e.type === 'call_end' && call.outcome==='ringing') call.outcome='missed';
     if (e.type === 'scam') { call.tactics = e.tactics || []; call.summary = e.summary || 'Tried to scam Grandma.'; }
     if (e.type === 'verdict') { call.outcome = e.outcome; call.end = at; }
     if (e.type === 'call_end') call.end = call.end || at;
@@ -213,7 +238,7 @@
     const all = [...calls.values()];
     const done = (o) => all.filter((c) => c.outcome === o);
     const blocked = done('scam');
-    $('s-calls').textContent = all.length;
+    $('s-calls').textContent = all.filter(c=>!c.family).length;
     $('s-scams').textContent = blocked.length;
     $('s-family').textContent = done('connected').length;
     const avg = blocked.reduce((sum, c) => sum + (c.end - c.start), 0) / (blocked.length || 1);
@@ -325,6 +350,16 @@
   }
 
   const live = {
+    family_ring(e) {
+      live.call_start();
+      face('glad');
+      setState(e.name + ' is calling');
+      setCheck('good','Family passkey verified');
+    },
+    family_answer() {
+      setState('On call');
+      showVerdict('nice', 'Connected to Grandma.');
+    },
     call_start() {
       onCall = true; roasting = false; lastScam = null; roast = [];
       $('verdict').classList.remove('show');
@@ -346,7 +381,7 @@
       if (e.match) {
         setCheck('good', '1Password: safe word match');
         face('glad');
-        setState('Connecting');
+        setState('Passkey required');
       } else {
         setCheck('bad', '1Password: no match · ' + e.attemptsLeft + ' left');
       }
@@ -360,11 +395,15 @@
       setState('Roasting');
     },
     verdict(e) {
-      if (e.outcome === 'connected') showVerdict('nice', 'Connected to Grandma.');
+      if (e.outcome === 'passkey_required') setState('Passkey required');
       else if (e.outcome === 'scam') showVerdict('naughty', 'Scam blocked.', lastScam?.tactics || [], roast.join(' ').slice(0, 260));
       else showVerdict('naughty', 'Turned away.');
     },
-    call_end() {
+    call_end(e) {
+      if (calls.get(e.callId)?.family) {
+        setState('Call ended');
+        setCheck('', '');
+      }
       onCall = false;
       stage.classList.remove('elf-speaking', 'roasting');
       status.textContent = 'Idle';
@@ -389,10 +428,70 @@
     if (soundOn) Promise.resolve(ElfFx.enableSound()).then(() => ElfFx.play('check')).catch(() => {});
   };
 
-  fetch('/call-url').then((r) => r.json()).then(({ url }) => {
-    $('callurl').href = url;
-    $('callurl').textContent = url.replace(/^https?:\/\//, '');
-  });
+  async function admin(action,fields={}){
+    try {
+      const res=await fetch('/family-admin',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action,...fields})});
+      if(!res.ok)throw Error();
+      const result=await res.json();
+      if(action==='invite'){
+        $('inviteQR').hidden=result.local;
+        $('inviteQR').src=result.qr;
+        $('inviteLink').href=result.url;
+        $('invitation').hidden=false;
+        return;
+      }
+      $('voiceLabel').hidden=!result.voiceEnabled;
+      if(result.voiceRequired){
+        $('voice').checked=$('voice').disabled=true;
+        $('localOnly').checked=$('localOnly').disabled=true;
+        $('verdictsub').textContent='Voice demo · Passkey and voice required · Enrollment expires on exit';
+      }
+      $('adminNote').textContent=result.remote?'Phone invites use '+result.remote+'. A new tunnel requires new enrollment.':'Local invitations only. Use localhost on this computer.';
+      if(!result.pending){
+        $('invitation').hidden=true;
+        $('inviteQR').removeAttribute('src');
+        $('inviteLink').removeAttribute('href');
+      }
+      $('members').replaceChildren(...result.members.map(m=>{
+        const row=document.createElement('p'), button=document.createElement('button');
+        row.style.overflowWrap='anywhere';
+        row.textContent=m.name+' · '+m.rpID+(m.voice?' · voice required':'')+' ';
+        button.textContent='Revoke';
+        button.onclick=()=>{if(confirm('Remove access for '+m.name+'?'))admin('revoke',{id:m.member})};
+        row.append(button);
+        return row;
+      }));
+    }catch{$('adminNote').textContent='Family settings unavailable. Open the dashboard on localhost.';}
+  }
+  $('inviteForm').onsubmit=e=>{
+    e.preventDefault();
+    admin('invite',{name:$('memberName').value,local:$('localOnly').checked || $('voice').checked,voice:$('voice').checked});
+  };
+  $('cancelInvite').onclick=()=>admin('cancel');
+  admin('list');
+  setInterval(()=>admin('list'),3000);
+
+  async function refreshPhoneLink() {
+    const link = $('callurl'), image = $('phoneQR'), hint = $('phoneHint');
+    try {
+      const response = await fetch('/call-url', { cache: 'no-store' });
+      const { url } = await response.json();
+      const target = new URL(url);
+      const usable = target.protocol === 'https:' &&
+        !/^(localhost|127\.|0\.0\.0\.0|\[::1\])/.test(target.hostname);
+      if (usable && link.href !== target.href) image.src = '/qr.svg?v=' + Date.now();
+      image.hidden = !usable;
+      image.style.display = usable ? '' : 'none';
+      hint.textContent = usable ? 'Scan to call from your phone.' : 'Local only. A phone needs an HTTPS link.';
+      link.href = usable ? target.href : '/call';
+      link.textContent = usable ? target.host + target.pathname : 'Call from this computer';
+    } catch {
+      image.hidden = true;
+      hint.textContent = 'Could not check the phone link.';
+    }
+  }
+  refreshPhoneLink();
+  setInterval(refreshPhoneLink, 5000);
 
   // The server replays its recent history on connect: older events only feed
   // the analytics, so reloading the page doesn't replay old calls on screen.

@@ -2,12 +2,13 @@
 // over a WebSocket (16-bit PCM audio at 24 kHz). Grandma's "phone" is the
 // /grandma page; a verified caller is bridged to it.
 
+import { localRequest } from './family.js';
 import { Call } from './call.js';
 
 const MAX_WEB_CALLS = 6;
 const AUDIO_FORMAT = { type: 'audio/pcm', rate: 24000 };
 
-export function registerWebCalls(app, { bus, xaiUrl }) {
+export function registerWebCalls(app, { bus, xaiUrl, authenticate }) {
   const grandmas = new Set();
   let active = 0;
   let counter = 0;
@@ -52,20 +53,9 @@ export function registerWebCalls(app, { bus, xaiUrl }) {
         this.onPlayed = fn;
         json(socket, { type: 'mark' });
       },
-      transfer: () => {
-        const grandma = [...grandmas].find((g) => !g.busy && g.readyState === 1);
-        if (!grandma) {
-          json(socket, { type: 'end', outcome: 'connected', text: 'Safe word verified. Grandma\'s phone is ringing.' });
-          return;
-        }
-        grandma.busy = true;
-        grandma.peer = socket;
-        socket.peer = grandma;
-        json(grandma, { type: 'ring' });
-        json(socket, { type: 'status', state: 'ringing', text: 'Safe word verified. Ringing Grandma…' });
-      },
       hangUp: (outcome) => {
         const text =
+          outcome === 'passkey_required' ? 'Word matched. Use your family passkey to call Grandma.' :
           outcome === 'scam'
             ? 'The elf hung up. You are on the naughty list.'
             : 'The elf hung up. No safe word, no Grandma.';
@@ -103,10 +93,40 @@ export function registerWebCalls(app, { bus, xaiUrl }) {
     });
   });
 
+  app.get('/family-call', { websocket: true }, (socket,req) => {
+    authenticate(socket, req, (member) => {
+      const grandma = [...grandmas].find(g => !g.busy && g.readyState === 1);
+      if (!grandma) {
+        json(socket,{type:'end',text:'Verified. Grandma is offline or busy.'});
+        return socket.close();
+      }
+      const callId = 'family-' + (++counter);
+      grandma.busy = true;
+      grandma.peer = socket;
+      socket.peer = grandma;
+      socket.callId = callId;
+      json(grandma,{type:'ring',familyName:member.name,callId});
+      json(socket,{type:'status',state:'ringing',text:'Passkey verified. Ringing Grandma…'});
+      bus.publish({type:'family_ring',callId,name:member.name});
+      socket.on('message',(data,binary)=>{
+        if(binary && socket.bridged && socket.peer?.readyState===1) socket.peer.send(data);
+        else if(!binary) socket.close();
+      });
+      socket.once('close',()=>{
+        unbridge(socket,'The caller hung up.');
+        bus.publish({type:'call_end',callId});
+      });
+    }).catch(()=>socket.close(1008));
+  });
+
   // ----- Grandma's phone -----
-  app.get('/grandma-line', { websocket: true }, (socket) => {
+  app.get('/grandma-line', { websocket: true }, (socket,req) => {
+    if (!localRequest(req) || req.headers.origin !== 'http://' + req.headers.host) return socket.close(1008);
     socket.isGrandma = true;
     socket.busy = false;
+    for(const other of grandmas) {
+      if(!other.busy)other.close(4001,'Another phone opened');
+    }
     grandmas.add(socket);
     bus.publish({ type: 'grandma', online: true });
 
@@ -121,12 +141,17 @@ export function registerWebCalls(app, { bus, xaiUrl }) {
       } catch {
         return;
       }
-      if (msg.type === 'answer' && socket.peer) {
+      if (msg.type === 'answer' && socket.peer && msg.callId === socket.peer.callId && !socket.bridged) {
+        if (socket.peer.callId?.startsWith('family-')) bus.publish({type:'family_answer',callId:socket.peer.callId});
         socket.bridged = true;
         socket.peer.bridged = true;
         json(socket.peer, { type: 'status', state: 'bridged', text: 'You are talking to Grandma.' });
       }
-      if (msg.type === 'hangup') unbridge(socket, 'Grandma hung up.');
+      if (msg.type === 'hangup' && socket.peer?.callId === msg.callId) {
+        const peer = socket.peer;
+        unbridge(socket, 'Grandma hung up.');
+        peer?.close();
+      }
     });
 
     socket.on('close', () => {

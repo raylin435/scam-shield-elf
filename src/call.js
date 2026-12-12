@@ -7,7 +7,6 @@
 //   sendAudio(b64)  play audio to the caller
 //   clear()         drop audio that is queued but not yet played
 //   whenPlayed(fn)  call fn once everything sent so far has been heard
-//   transfer()      hand the caller to Grandma
 //   hangUp(outcome) end the call
 
 import WebSocket from 'ws';
@@ -181,8 +180,8 @@ export class Call {
           this.emit('blocked', { reason: 'Transfer refused: safe word not verified' });
           return { result: { ok: false, error: 'Safe word has not been verified on this call.' }, speak: true };
         }
-        this.finish('transfer', 'safe word verified');
-        return { result: { ok: true }, speak: true };
+        this.finish('passkey_required', 'Family passkey required');
+        return { result: { ok: false, passkey_required: true }, speak: true };
       }
       case 'report_scam': {
         this.reported = true;
@@ -227,10 +226,9 @@ export class Call {
     if (!f || f.done) return;
     f.done = true;
     clearTimeout(this.finalTimer);
-    const outcome = f.action === 'transfer' ? 'connected' : this.reported ? 'scam' : 'declined';
+    const outcome = this.reported ? 'scam' : f.action === 'passkey_required' ? 'passkey_required' : 'declined';
     try {
-      if (f.action === 'transfer') await this.line.transfer();
-      else await this.line.hangUp(outcome);
+      await this.line.hangUp(outcome);
       this.emit('verdict', { outcome, reason: f.reason });
     } catch (err) {
       console.error('[line] could not finish the call:', err.message);
