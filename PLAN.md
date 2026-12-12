@@ -102,7 +102,7 @@ Stack: Node 24 (already installed), `fastify`, `ws`, `twilio`. Written from scra
 3. **1Password CLI** 2.41 or later. It is not installed on this laptop. Then create the `scam-shield` Environment and paste in the values.
 4. **A public tunnel** to the laptop. Neither ngrok nor cloudflared is installed here.
 5. **Two phones**: one plays Grandma, one plays the caller.
-6. **GitHub repo.** The submission needs a repo link. Under my organisation's policy I cannot push to a public GitHub repo outside Attentive Enterprise, so a teammate should create the repo and push from a personal account. I will keep the folder commit-ready with no secrets in it.
+6. **GitHub repo.** The submission needs a repo link. A team member creates the public repo and pushes from a personal account; the folder is kept commit-ready with no secrets in it.
 7. **YouTube upload** of the demo video.
 
 ## 7. Timeline
