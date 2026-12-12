@@ -49,7 +49,7 @@
   const answer = document.getElementById('answer');
   const hang = document.getElementById('hang');
   let ws = null, audio = null, ringer = null, talking = false;
-  ElfWave(document.getElementById('wave'), () => (ringer ? 0.8 : talking ? (audio && audio.remainingMs() > 0 ? 1 : 0.4) : 0.12));
+  ElfWave(document.getElementById('wave'), () => (ringer ? 0.8 : talking ? (audio && audio.speaking() ? 1 : 0.4) : 0.12));
 
   function show(text, tone, label) {
     status.textContent = text;
@@ -60,6 +60,7 @@
   function idle(text) {
     stopRinging();
     talking = false;
+    audio && audio.setLive(false);
     audio && audio.setMuted(true);
     audio && audio.clear();
     answer.style.display = 'none';
@@ -97,6 +98,8 @@
   answer.onclick = () => {
     stopRinging();
     talking = true;
+    audio.clear();
+    audio.setLive(true);
     audio.setMuted(false);
     ws.send(JSON.stringify({ type: 'answer' }));
     answer.style.display = 'none';

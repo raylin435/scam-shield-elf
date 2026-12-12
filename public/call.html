@@ -47,7 +47,7 @@
   const dial = document.getElementById('dial');
   const hang = document.getElementById('hang');
   let ws = null, audio = null, ended = false;
-  ElfWave(document.getElementById('wave'), () => (audio && audio.remainingMs() > 0 ? 1 : ws ? 0.4 : 0.12));
+  ElfWave(document.getElementById('wave'), () => (audio && audio.speaking() ? 1 : ws ? 0.4 : 0.12));
 
   function show(text, tone, label) {
     status.textContent = text;
@@ -92,6 +92,7 @@
         const socket = ws;
         setTimeout(() => { if (socket.readyState === 1) socket.send(JSON.stringify({ type: 'mark' })); }, (audio ? audio.remainingMs() : 0) + 200);
       }
+      if (msg.type === 'status' && msg.state === 'bridged') { audio && audio.clear(); audio && audio.setLive(true); }
       if (msg.type === 'status') show(msg.text, msg.state === 'bridged' ? 'good' : 'live', msg.state === 'bridged' ? 'On call with Grandma' : 'Ringing Grandma');
       if (msg.type === 'end') {
         ended = true;
