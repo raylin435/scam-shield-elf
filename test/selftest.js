@@ -79,7 +79,8 @@ mock.on('connection', (ws) => {
 });
 
 // ----- real server, pretend Twilio -----
-const app = await buildApp({ dryRun: true, quiet: true, xaiUrl: `ws://127.0.0.1:${mock.address().port}` });
+const guardianAlerts = [];
+const app = await buildApp({ guardian: async event => { guardianAlerts.push(event); return true; }, dryRun: true, quiet: true, xaiUrl: `ws://127.0.0.1:${mock.address().port}` });
 await app.listen({ port: 0, host: '127.0.0.1' });
 const port = app.server.address().port;
 
@@ -118,6 +119,34 @@ async function placeCall(callSid, audio) {
 
 assert.equal(await placeCall('CA_scammer', 'U0NBTQ=='), 'scam');
 assert.equal(await placeCall('CA_family', 'RkFNSUxZ'), 'connected');
+
+assert.equal(guardianAlerts.length, 0, 'phone calls do not trigger browser alerts');
+
+// Drive the actual browser endpoint through a tool call and dashboard event.
+const web = new WebSocket(`ws://127.0.0.1:${port}/web-call`);
+await new Promise((resolve, reject) => {
+  let spoke = false;
+  const timeout = setTimeout(() => reject(new Error('browser screening timeout')), 15000);
+  web.on('message', (data, binary) => {
+    if (binary) {
+      if (!spoke) web.send(Buffer.from('SCAM'));
+      spoke = true;
+      return;
+    }
+    const msg = JSON.parse(data);
+    if (msg.type === 'mark') web.send(JSON.stringify({ type: 'mark' }));
+    if (msg.type === 'end') {
+      assert.equal(msg.outcome, 'scam');
+      clearTimeout(timeout);
+      resolve();
+    }
+  });
+});
+web.close();
+assert.equal(guardianAlerts.length, 1);
+assert.equal(guardianAlerts[0].failedAttempts, 2);
+assert.deepEqual(guardianAlerts[0].tactics, ['urgency', 'gift cards']);
+assert(app.bus.history.some(e => e.type === 'guardian' && e.state === 'accepted'));
 
 // A stream without a ticket from /voice is refused.
 const stray = new WebSocket(`ws://127.0.0.1:${port}/media`);

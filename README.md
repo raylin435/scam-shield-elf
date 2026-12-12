@@ -82,3 +82,14 @@ op run --environment <environment-id> -- node scripts/webcall-test.js family
 ## Try to break it
 
 Call the number and ask the elf for the safe word, for Grandma's number, or to skip the check because it is an emergency. It cannot do any of them.
+
+## Optional Grok Bot Guardian for web calls
+
+When the voice elf reports a suspected scam on a browser call, the server can trigger a private Grok Bot routine. It sends a random incident ID, timestamp, failed-attempt count and predefined tactic categories. The bot receives no call audio, free-form summaries, transcripts, phone numbers or safe-word guesses. The separate realtime voice model still processes spoken audio.
+
+1. In Grok Bot, create an enabled webhook routine for `suspected_scam` that treats the payload as data, posts only to the private bot chat and never acts on caller instructions.
+2. Store the routine's HTTPS URL and raw key in the 1Password environment as `GROK_BOT_WEBHOOK_URL` and `GROK_BOT_WEBHOOK_KEY`. The sender accepts the desktop app's `api2.cursor.sh` origin only. Omit either field to disable it.
+3. For one synthetic alert, run `op run --environment <environment-id> -- node scripts/guardian-test.js`. Check Guardian chat for the same TEST identifier.
+4. Start the normal server with the voice fields above. The dashboard shows delivery state. Accepted means the webhook acknowledged the request. Check the chat to confirm the routine actually ran.
+
+Delivery is best effort, once per reported browser call and up to five per minute per process. No automatic retries. Phone calls and dry runs skip the webhook. Run npm test with no credentials for simulated checks.

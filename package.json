@@ -6,7 +6,7 @@
   "description": "An elf that answers Grandma's phone, checks the family safe word held in 1Password, and roasts scammers with Grok.",
   "scripts": {
     "start": "node src/server.js",
-    "test": "node test/selftest.js"
+    "test": "node test/selftest.js && node --test test/guardian.test.js"
   },
   "engines": {
     "node": ">=20"

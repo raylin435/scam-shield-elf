@@ -74,6 +74,11 @@
       </ul>
     </section>
     <section>
+      <h2>Grok Bot Guardian</h2>
+      <div id="guardian" role="status">Checking webhook…</div>
+      <small>Private alerts · No audio or transcripts sent to the bot</small>
+    </section>
+    <section>
       <h2>Naughty list</h2>
       <ul id="naughty"><li class="empty">Nobody yet. Suspicious.</li></ul>
     </section>
@@ -125,6 +130,13 @@
       naughty.prepend(item);
       addLine('note bad', 'Added to the naughty list');
     },
+    guardian(e) {
+      const labels = { pending: 'Sending alert…', accepted: 'Webhook accepted',
+        failed: 'Delivery unconfirmed', limited: 'Alert rate limited' };
+      const node = $('guardian');
+      node.dataset.active = '1';
+      node.textContent = labels[e.state] + ' · ' + e.incidentId.slice(0, 8);
+    },
     verdict(e) {
       if (e.outcome === 'connected') setVerdict('connected', 'Connected to Grandma', 'Safe word verified');
       else if (e.outcome === 'scam') setVerdict('scam', 'Scam blocked', 'Grandma\'s phone never rang');
@@ -139,6 +151,10 @@
     },
   };
 
+  fetch('/guardian-status').then(r => r.json()).then(({ configured }) => {
+    const node = $('guardian');
+    if (!node.dataset.active) node.textContent = configured ? 'Configured · Waiting for reports' : 'Webhook off';
+  });
   fetch('/call-url').then((r) => r.json()).then(({ url }) => {
     const link = $('callurl');
     link.href = url;

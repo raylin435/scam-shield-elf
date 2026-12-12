@@ -9,7 +9,8 @@ import websocket from '@fastify/websocket';
 import QRCode from 'qrcode';
 import { Call, maskNumber } from './call.js';
 import { registerWebCalls } from './web.js';
-import { assertSecrets, connectCallerToGrandma, hangUp, isFromTwilio, isOurAccount } from './vault.js';
+import { watchGuardian } from './guardian.js';
+import { guardianSender, assertSecrets, connectCallerToGrandma, hangUp, isFromTwilio, isOurAccount } from './vault.js';
 
 const DEFAULT_XAI_URL = 'wss://api.x.ai/v1/realtime?model=grok-voice-latest';
 const PAGES = { '/': 'index.html', '/call': 'call.html', '/grandma': 'grandma.html' };
@@ -53,6 +54,11 @@ export async function buildApp(options = {}) {
 
   const publicHost = (req) =>
     process.env.PUBLIC_HOST || req.headers['x-forwarded-host'] || req.headers.host;
+
+  const sendAlert = options.guardian ?? (dryRun ? null : guardianSender());
+  const unsubscribe = watchGuardian(bus, sendAlert);
+  app.addHook('onClose', async () => unsubscribe());
+  app.get('/guardian-status', async () => ({ configured: Boolean(sendAlert) }));
 
   app.get('/health', async () => ({ ok: true }));
 
