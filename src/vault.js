@@ -127,6 +127,28 @@ export function hangUp(callSid) {
   return twilioCall(callSid, { Status: 'completed' });
 }
 
+// Points every phone number on the Twilio account at this server's /voice
+// webhook. Returns the numbers that were updated.
+export async function pointNumbersAt(voiceUrl) {
+  const sid = need('TWILIO_ACCOUNT_SID');
+  const headers = {
+    Authorization: `Basic ${Buffer.from(`${sid}:${need('TWILIO_AUTH_TOKEN')}`).toString('base64')}`,
+  };
+  const base = `https://api.twilio.com/2010-04-01/Accounts/${sid}/IncomingPhoneNumbers`;
+  const list = await fetch(`${base}.json`, { headers });
+  if (!list.ok) throw new Error(`Twilio returned ${list.status} when listing numbers`);
+  const numbers = (await list.json()).incoming_phone_numbers || [];
+  for (const number of numbers) {
+    const res = await fetch(`${base}/${number.sid}.json`, {
+      method: 'POST',
+      headers: { ...headers, 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ VoiceUrl: voiceUrl, VoiceMethod: 'POST' }),
+    });
+    if (!res.ok) throw new Error(`Twilio returned ${res.status} when updating a number`);
+  }
+  return numbers.map((n) => n.phone_number);
+}
+
 // Confirms a webhook really came from Twilio (X-Twilio-Signature).
 export function isFromTwilio(url, params, signature) {
   if (!signature) return false;
