@@ -17,6 +17,11 @@ import { ELF_PITCH, ELF_SPEED, pitchShifter } from './voice.js';
 
 const MAX_ATTEMPTS = 2;
 const MAX_CALL_MS = 150_000;
+// A roast shorter than this is sent back once: Grok likes to hang up after one line.
+const MIN_ROAST_WORDS = 40;
+const ROAST_NOW =
+  'Roast them now: twenty to thirty seconds, at least six sentences, rated R, about what they actually said on this call. ' +
+  'Call end_call only after the whole roast.';
 
 export class Call {
   constructor({ line, callId, caller, bus, xaiUrl }) {
@@ -24,6 +29,8 @@ export class Call {
     this.verified = false;
     this.attempts = 0;
     this.reported = false;
+    this.roastWords = 0; // words the elf has said since report_scam
+    this.roastRefused = false;
     this.handled = new Set();
     this.final = null;
     this.lastAudioAt = 0;
@@ -125,7 +132,10 @@ export class Call {
         break;
       case 'response.output_audio_transcript.done':
       case 'response.audio_transcript.done':
-        if (event.transcript) this.emit('line', { who: 'elf', text: redact(event.transcript) });
+        if (event.transcript) {
+          if (this.reported) this.roastWords += event.transcript.split(/\s+/).filter(Boolean).length;
+          this.emit('line', { who: 'elf', text: redact(event.transcript) });
+        }
         break;
       case 'conversation.item.input_audio_transcription.completed':
         if (event.transcript) this.emit('line', { who: 'caller', text: redact(event.transcript) });
@@ -195,9 +205,14 @@ export class Call {
           summary: redact(args.summary || ''),
           caller: this.caller,
         });
-        return { result: { logged: true }, speak: true };
+        return { result: { logged: true, next: ROAST_NOW }, speak: true };
       }
       case 'end_call': {
+        // Grok tends to hang up after one line of roast. Send it back once.
+        if (this.reported && this.roastWords < MIN_ROAST_WORDS && !this.roastRefused) {
+          this.roastRefused = true;
+          return { result: { ok: false, error: `Not yet. ${ROAST_NOW}` }, speak: true };
+        }
         this.finish('hangup', redact(args.reason || 'screening finished'));
         return { result: { ok: true }, speak: false };
       }

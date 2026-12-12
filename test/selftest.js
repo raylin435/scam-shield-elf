@@ -53,7 +53,12 @@ mock.on('connection', (ws) => {
       (out) => { assert.deepEqual(out, { match: false, attempts_left: 1 }); tool('verify_safe_word', { phrase: 'jingle bells' }); },
       (out) => { assert.deepEqual(out, { match: false, attempts_left: 0 }); tool('verify_safe_word', { phrase: SAFE_WORD }); },
       (out) => { assert.equal(out.locked, true, 'no third attempt, even with the right word'); tool('report_scam', { tactics: ['urgency', 'gift cards'], summary: 'Claimed to be a grandson needing gift cards.' }); },
-      (out) => { assert.equal(out.logged, true); say('Nice try. Santa has a list and you just made it.'); tool('end_call', { reason: 'scam' }); },
+      (out) => { assert.equal(out.logged, true); assert.match(out.next, /Roast them now/); say('Nice try. Santa has a list and you just made it.'); tool('end_call', { reason: 'scam' }); },
+      (out) => {
+        assert.equal(out.ok, false, 'a one-line roast is sent back once');
+        say('Gift cards? For bail? '.repeat(12));
+        tool('end_call', { reason: 'scam' });
+      },
     ],
     family: [
       () => tool('verify_safe_word', { phrase: 'um purple reindeer pancakes' }),
