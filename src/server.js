@@ -68,11 +68,22 @@ export async function buildApp(options = {}) {
   });
 
   // QR code that opens the browser call page on a phone.
+  // The address phones can reach: PUBLIC_HOST if set, otherwise the last
+  // non-local host a request arrived on (the tunnel).
+  const isLocal = (host) => /^(localhost|127\.|\[::1\]|0\.0\.0\.0)/.test(host || '');
+  let seenPublicHost = process.env.PUBLIC_HOST || null;
+  app.addHook('onRequest', async (req) => {
+    const host = req.headers['x-forwarded-host'] || req.headers.host;
+    if (!process.env.PUBLIC_HOST && host && !isLocal(host)) seenPublicHost = host;
+  });
+  const callUrl = (req) => {
+    const host = seenPublicHost || publicHost(req);
+    return `${isLocal(host) ? 'http' : 'https'}://${host}/call`;
+  };
+  app.get('/call-url', async (req) => ({ url: callUrl(req) }));
   app.get('/qr.svg', async (req, reply) => {
-    const host = publicHost(req);
-    const scheme = /^(localhost|127\.)/.test(host) ? 'http' : 'https';
-    const svg = await QRCode.toString(`${scheme}://${host}/call`, { type: 'svg', margin: 1 });
-    reply.type('image/svg+xml').send(svg);
+    const svg = await QRCode.toString(callUrl(req), { type: 'svg', margin: 1 });
+    reply.header('Cache-Control', 'no-store').type('image/svg+xml').send(svg);
   });
 
   app.get('/events', (req, reply) => {

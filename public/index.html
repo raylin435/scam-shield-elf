@@ -43,6 +43,7 @@
   .qr h2 { grid-column: 1 / -1; }
   .qr img { width: 132px; height: 132px; background: #fff; border-radius: 8px; padding: 6px; }
   #grandma.on { color: var(--green); }
+  #callurl { color: var(--gold); font-size: 13px; word-break: break-all; }
   @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
 </style>
 </head>
@@ -61,7 +62,7 @@
     <section class="qr">
       <h2>Call Grandma</h2>
       <img src="/qr.svg" alt="QR code that opens the call page">
-      <div>Scan to call from your phone<br><span id="grandma" class="empty">Grandma's phone is off</span></div>
+      <div>Scan to call from your phone<br><a id="callurl" href="/call"></a><br><span id="grandma" class="empty">Grandma's phone is off</span></div>
     </section>
     <section>
       <h2>What Grok was given</h2>
@@ -137,6 +138,12 @@
       node.className = e.online ? 'on' : 'empty';
     },
   };
+
+  fetch('/call-url').then((r) => r.json()).then(({ url }) => {
+    const link = $('callurl');
+    link.href = url;
+    link.textContent = url.replace(/^https?:\/\//, '');
+  });
 
   new EventSource('/events').onmessage = (msg) => {
     const event = JSON.parse(msg.data);
