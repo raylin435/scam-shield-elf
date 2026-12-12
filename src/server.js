@@ -36,6 +36,10 @@ export async function buildApp(options = {}) {
   assertSecrets({ dryRun });
 
   const bus = makeBus();
+  // Call events are already redacted, so they are safe to log.
+  if (process.env.LOG_EVENTS !== '0' && !options.quiet) {
+    bus.subscribe((event) => console.log('[event]', JSON.stringify(event)));
+  }
   const tickets = new Map();
   const app = Fastify({ logger: false });
   await app.register(formbody);

@@ -79,7 +79,7 @@ mock.on('connection', (ws) => {
 });
 
 // ----- real server, pretend Twilio -----
-const app = await buildApp({ dryRun: true, xaiUrl: `ws://127.0.0.1:${mock.address().port}` });
+const app = await buildApp({ dryRun: true, quiet: true, xaiUrl: `ws://127.0.0.1:${mock.address().port}` });
 await app.listen({ port: 0, host: '127.0.0.1' });
 const port = app.server.address().port;
 
