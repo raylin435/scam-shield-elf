@@ -4,84 +4,96 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Scam-Shield Elf</title>
+<link rel="stylesheet" href="/style.css">
 <style>
-  :root {
-    --bg: #0f1a17; --panel: #172622; --line: #26403a; --text: #eef5f2; --muted: #9db5ad;
-    --green: #4fd1a1; --red: #ff6b6b; --gold: #f2c14e;
-  }
-  * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
-  header { display: flex; align-items: center; gap: 16px; padding: 20px 28px; border-bottom: 1px solid var(--line); }
-  h1 { font-size: 22px; margin: 0; font-weight: 600; }
-  h2 { font-size: 13px; margin: 0 0 12px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; }
-  #status { margin-left: auto; padding: 6px 14px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); font-size: 14px; }
-  #status.live { border-color: var(--gold); color: var(--gold); }
-  main { display: grid; grid-template-columns: 1.6fr 1fr; gap: 20px; padding: 20px 28px; max-width: 1280px; margin: 0 auto; }
-  section { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 18px; }
-  #verdict { grid-column: 1 / -1; text-align: center; font-size: 28px; font-weight: 600; padding: 22px; }
-  #verdict.connected { border-color: var(--green); color: var(--green); }
-  #verdict.scam, #verdict.declined { border-color: var(--red); color: var(--red); }
-  #verdict small { display: block; font-size: 15px; font-weight: 400; color: var(--muted); margin-top: 4px; }
-  #lines { display: flex; flex-direction: column; gap: 10px; min-height: 280px; max-height: 52vh; overflow-y: auto; }
-  .line { max-width: 82%; padding: 10px 14px; border-radius: 12px; }
-  .line b { display: block; font-size: 12px; color: var(--muted); font-weight: 600; }
-  .line.elf { align-self: flex-start; background: #1f3a33; }
-  .line.caller { align-self: flex-end; background: #2b2f45; }
-  .line.note { align-self: center; background: none; color: var(--muted); font-size: 14px; padding: 2px; }
-  .line.note.good { color: var(--green); }
-  .line.note.bad { color: var(--red); }
-  .side { display: flex; flex-direction: column; gap: 20px; }
-  ul { list-style: none; margin: 0; padding: 0; }
-  #sees li { display: flex; justify-content: space-between; padding: 7px 0; border-bottom: 1px solid var(--line); }
-  #sees li:last-child { border-bottom: 0; }
-  #sees span { color: var(--green); font-weight: 600; }
-  #naughty li { padding: 10px 0; border-bottom: 1px solid var(--line); }
-  #naughty li:last-child { border-bottom: 0; }
-  .tag { display: inline-block; font-size: 12px; padding: 2px 8px; margin: 4px 4px 0 0; border-radius: 999px; background: #3a2226; color: #ffb3b3; }
-  .empty { color: var(--muted); }
-  .qr { display: grid; grid-template-columns: 132px 1fr; gap: 4px 16px; align-items: center; }
-  .qr h2 { grid-column: 1 / -1; }
-  .qr img { width: 132px; height: 132px; background: #fff; border-radius: 8px; padding: 6px; }
+  .hero { padding: 28px 0 0; }
+  .callpanel { display: grid; grid-template-columns: 1.25fr 1fr; min-height: 380px; }
+  .callpanel .inner { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+  .callpanel .art { position: relative; min-height: 180px; }
+  #lines { display: flex; flex-direction: column; gap: 12px; max-height: 46vh; overflow-y: auto; padding-right: 8px; font-size: 18px; }
+  .row { display: grid; grid-template-columns: 92px 1fr; gap: 12px; }
+  .row .who { font: 12px/1.9 ui-monospace, "SF Mono", Menlo, monospace; letter-spacing: 0.08em; color: #9ca3af; }
+  .row.caller .who { color: #93b4ff; }
+  .row.note { color: #9ca3af; font-size: 15px; }
+  .row.note.good { color: #4ade80; }
+  .row.note.bad { color: #ff7a8a; }
+  .qr { display: grid; grid-template-columns: 148px 1fr; gap: 20px; align-items: center; }
+  .qr img { width: 148px; height: 148px; background: #fff; border: 1px solid var(--line); padding: 6px; }
+  #callurl { font-size: 14px; word-break: break-all; color: var(--blue); }
   #grandma.on { color: var(--green); }
-  #callurl { color: var(--gold); font-size: 13px; word-break: break-all; }
-  @media (max-width: 860px) { main { grid-template-columns: 1fr; } }
+  #naughty li { display: block; }
+  section { margin-top: 20px; }
+  @media (max-width: 860px) { .callpanel { grid-template-columns: 1fr; } }
 </style>
 </head>
 <body>
-<header>
-  <h1>Scam-Shield Elf</h1>
-  <span id="status">Waiting for a call</span>
-</header>
-<main>
-  <section id="verdict">Grandma's line is guarded<small>Every caller meets the elf first</small></section>
-  <section>
-    <h2>Live call</h2>
-    <div id="lines"><div class="line note">No calls yet.</div></div>
-  </section>
-  <div class="side">
-    <section class="qr">
-      <h2>Call Grandma</h2>
-      <img src="/qr.svg" alt="QR code that opens the call page">
-      <div>Scan to call from your phone<br><a id="callurl" href="/call"></a><br><span id="grandma" class="empty">Grandma's phone is off</span></div>
-    </section>
-    <section>
-      <h2>What Grok was given</h2>
-      <ul id="sees">
-        <li>Family safe word <span>Never</span></li>
-        <li>Grandma's phone number <span>Never</span></li>
-        <li>Twilio and xAI keys <span>Never</span></li>
-        <li>Safe word check result <span>Match / no match</span></li>
-      </ul>
-    </section>
-    <section>
-      <h2>Naughty list</h2>
-      <ul id="naughty"><li class="empty">Nobody yet. Suspicious.</li></ul>
-    </section>
+<div class="wrap">
+  <nav class="top">
+    <a class="brand" href="/"><i></i>Scam-Shield Elf</a>
+    <div class="links"><a href="/call">Call page</a><a href="/grandma">Grandma's phone</a></div>
+    <div class="right"><span id="status" class="chip">Waiting for a call</span></div>
+  </nav>
+
+  <div class="hero">
+    <p class="eyebrow">Santa's Agenthon &middot; 1Password &times; Grok</p>
+    <h1 id="verdict">Grandma's line is guarded.</h1>
+    <p class="sub" id="verdictsub">Every caller meets the elf first. The safe word never leaves 1Password.</p>
+    <div class="rule"></div>
   </div>
-</main>
+
+  <div class="panel callpanel">
+    <div class="inner">
+      <div class="meta"><span>Live call</span><span id="who">No caller yet</span></div>
+      <div id="lines"><div class="row note"><span class="who"></span><span>Scan the code below and call Grandma.</span></div></div>
+    </div>
+    <div class="art"><canvas id="wave"></canvas></div>
+  </div>
+
+  <div class="cards">
+    <div><b id="s-calls">0</b><span>Calls screened</span></div>
+    <div><b id="s-scams">0</b><span>Scams blocked</span></div>
+    <div><b id="s-family">0</b><span>Family connected</span></div>
+    <div><b>0</b><span>Secrets shown to Grok</span></div>
+  </div>
+
+  <section class="grid2">
+    <div class="card">
+      <h2>Call Grandma</h2>
+      <div class="qr">
+        <img src="/qr.svg" alt="QR code that opens the call page">
+        <div>
+          Scan to call from your phone.<br>
+          <a id="callurl" href="/call"></a><br>
+          <span id="grandma" class="empty">Grandma's phone is off</span>
+        </div>
+      </div>
+    </div>
+    <div class="card">
+      <h2>What Grok was given</h2>
+      <ul class="plain">
+        <li>Family safe word <em>Never</em></li>
+        <li>Grandma's phone number <em>Never</em></li>
+        <li>API keys and tokens <em>Never</em></li>
+        <li>Safe word check result <em>Match / no match</em></li>
+      </ul>
+    </div>
+  </section>
+
+  <section class="card">
+    <h2>Naughty list</h2>
+    <ul class="plain" id="naughty"><li class="empty">Nobody yet. Suspicious.</li></ul>
+  </section>
+
+  <footer>Secrets are injected by <code>op run</code> from a 1Password Environment. Voice by Grok.</footer>
+</div>
+
+<script src="/wave.js"></script>
 <script>
   const $ = (id) => document.getElementById(id);
   const lines = $('lines'), verdict = $('verdict'), status = $('status'), naughty = $('naughty');
+  const stats = { calls: 0, scams: 0, family: 0 };
+  let onCall = false, lastSpeech = 0;
+  ElfWave($('wave'), () => (!onCall ? 0.12 : Date.now() - lastSpeech < 2500 ? 1 : 0.4));
 
   function el(tag, cls, text) {
     const node = document.createElement(tag);
@@ -89,49 +101,60 @@
     if (text !== undefined) node.textContent = text;
     return node;
   }
-  function addLine(cls, text, who) {
-    const node = el('div', 'line ' + cls);
-    if (who) node.appendChild(el('b', '', who));
-    node.appendChild(document.createTextNode(text));
-    lines.appendChild(node);
+  function addRow(cls, label, text) {
+    const row = el('div', 'row ' + cls);
+    row.appendChild(el('span', 'who', label));
+    row.appendChild(el('span', '', text));
+    lines.appendChild(row);
     lines.scrollTop = lines.scrollHeight;
   }
-  function setVerdict(cls, title, sub) {
-    verdict.className = cls;
+  function setVerdict(tone, title, sub) {
+    verdict.className = tone;
     verdict.textContent = title;
-    verdict.appendChild(el('small', '', sub));
+    $('verdictsub').textContent = sub;
+  }
+  function bump(key) {
+    stats[key] += 1;
+    $('s-calls').textContent = stats.calls;
+    $('s-scams').textContent = stats.scams;
+    $('s-family').textContent = stats.family;
   }
 
   const handlers = {
     call_start(e) {
+      onCall = true;
       lines.textContent = '';
-      status.textContent = 'On a call with ' + e.caller;
-      status.className = 'live';
-      setVerdict('', 'Screening a caller', 'The elf is asking for the family safe word');
-      addLine('note', 'Call from ' + e.caller + ' answered by the elf');
+      status.textContent = 'On a call';
+      status.className = 'chip live';
+      $('who').textContent = e.caller;
+      setVerdict('', 'Screening a caller.', 'The elf is asking for the family safe word.');
+      addRow('note', '', e.caller + ' answered by the elf');
+      bump('calls');
     },
-    line(e) { addLine(e.who, e.text, e.who === 'elf' ? 'Elf (Grok)' : 'Caller'); },
+    line(e) {
+      lastSpeech = Date.now();
+      addRow(e.who, e.who === 'elf' ? 'ELF' : 'CALLER', e.text);
+    },
     verify(e) {
-      addLine('note ' + (e.match ? 'good' : 'bad'),
-        e.match ? 'Safe word checked in 1Password: match'
-                : 'Safe word checked in 1Password: no match (' + e.attemptsLeft + ' left)');
+      addRow('note ' + (e.match ? 'good' : 'bad'), '1PASSWORD',
+        e.match ? 'Safe word check: match' : 'Safe word check: no match (' + e.attemptsLeft + ' left)');
     },
-    blocked(e) { addLine('note bad', e.reason); },
+    blocked(e) { addRow('note bad', 'SERVER', e.reason); },
     scam(e) {
       naughty.querySelector('.empty')?.remove();
       const item = el('li');
       item.appendChild(el('div', '', e.caller + ': ' + e.summary));
       (e.tactics || []).forEach((t) => item.appendChild(el('span', 'tag', t)));
       naughty.prepend(item);
-      addLine('note bad', 'Added to the naughty list');
+      addRow('note bad', 'ELF', 'Added to the naughty list');
     },
     verdict(e) {
-      if (e.outcome === 'connected') setVerdict('connected', 'Connected to Grandma', 'Safe word verified');
-      else if (e.outcome === 'scam') setVerdict('scam', 'Scam blocked', 'Grandma\'s phone never rang');
-      else setVerdict('declined', 'Caller turned away', 'No safe word, no Grandma');
+      if (e.outcome === 'connected') { setVerdict('good', 'Connected to Grandma.', 'Safe word verified against 1Password.'); bump('family'); }
+      else if (e.outcome === 'scam') { setVerdict('bad', 'Scam blocked.', 'Grandma\'s phone never rang.'); bump('scams'); }
+      else setVerdict('bad', 'Caller turned away.', 'No safe word, no Grandma.');
     },
-    call_end() { status.textContent = 'Waiting for a call'; status.className = ''; },
-    error(e) { addLine('note bad', e.message); },
+    call_end() { onCall = false; status.textContent = 'Waiting for a call'; status.className = 'chip'; },
+    error(e) { addRow('note bad', 'ERROR', e.message); },
     grandma(e) {
       const node = $('grandma');
       node.textContent = e.online ? "Grandma's phone is on" : "Grandma's phone is off";

@@ -62,10 +62,13 @@ export async function buildApp(options = {}) {
       reply.type('text/html').send(await readFile(path, 'utf8'));
     });
   }
-  app.get('/audio.js', async (req, reply) => {
-    const path = fileURLToPath(new URL('../public/audio.js', import.meta.url));
-    reply.type('text/javascript').send(await readFile(path, 'utf8'));
-  });
+  const ASSETS = { '/audio.js': 'text/javascript', '/wave.js': 'text/javascript', '/style.css': 'text/css' };
+  for (const [route, type] of Object.entries(ASSETS)) {
+    app.get(route, async (req, reply) => {
+      const path = fileURLToPath(new URL(`../public${route}`, import.meta.url));
+      reply.type(type).send(await readFile(path, 'utf8'));
+    });
+  }
 
   // QR code that opens the browser call page on a phone.
   // The address phones can reach: PUBLIC_HOST if set, otherwise the last
