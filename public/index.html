@@ -96,7 +96,15 @@
   .bar span:last-of-type { color: var(--muted); font-variant-numeric: tabular-nums; }
   .bar div { grid-column: 1 / -1; height: 6px; background: var(--soft); }
   .bar div i { display: block; height: 100%; background: var(--red); }
-  #sound.on { background: var(--ink); color: #000; }
+  #sound.on { background: var(--green); color: #04130a; }
+  #sound::before { content: ""; width: 7px; height: 7px; background: var(--muted); }
+  #sound.on::before { background: #04130a; }
+  .naughty { list-style: none; margin: 0; padding: 0; }
+  .naughty li { display: grid; grid-template-columns: 220px 1fr; gap: 4px 18px; padding: 12px 0; border-top: 1px solid var(--line); }
+  .naughty li:first-child { border-top: 0; padding-top: 0; }
+  .naughty .who { color: var(--muted); font-variant-numeric: tabular-nums; }
+  .naughty .tag { margin: 6px 6px 0 0; }
+  @media (max-width: 700px) { .naughty li { grid-template-columns: 1fr; } }
 
   @media (max-width: 860px) {
     .stats { grid-template-columns: 1fr 1fr; }
@@ -115,7 +123,7 @@
     <a class="brand" href="/"><i></i>Scam-Shield Elf</a>
     <div class="links"><a href="/call">Call</a><a href="/grandma">Grandma</a></div>
     <div class="right">
-      <button id="sound" class="btn plain">Sound</button>
+      <button id="sound" class="btn plain" aria-pressed="false">Sound off</button>
       <span id="status" class="chip">Idle</span>
     </div>
   </nav>
@@ -167,6 +175,13 @@
       <div class="bars" id="tactics"><p class="empty">None caught yet.</p></div>
     </div>
   </div>
+
+  <div class="grid">
+    <div>
+      <h2>Naughty list</h2>
+      <ul class="naughty" id="naughty"><li class="empty">Nobody yet. Suspicious.</li></ul>
+    </div>
+  </div>
 </div>
 
 <script src="/wave.js"></script>
@@ -188,7 +203,7 @@
     if (e.type === 'call_start') calls.set(e.callId, { caller: e.caller || 'Caller', start: at, end: null, outcome: 'live', tactics: [] });
     const call = calls.get(e.callId);
     if (!call) return;
-    if (e.type === 'scam') call.tactics = e.tactics || [];
+    if (e.type === 'scam') { call.tactics = e.tactics || []; call.summary = e.summary || 'Tried to scam Grandma.'; }
     if (e.type === 'verdict') { call.outcome = e.outcome; call.end = at; }
     if (e.type === 'call_end') call.end = call.end || at;
     render();
@@ -223,6 +238,20 @@
       return tr;
     });
     if (rows.length) $('log').replaceChildren(...rows);
+
+    const naughty = all.filter((c) => c.summary).slice(-6).reverse().map((c) => {
+      const li = el('li');
+      const what = el('div', '', c.summary);
+      const tags = el('div');
+      tags.append(...c.tactics.slice(0, 5).map((t) => el('span', 'tag', t)));
+      what.append(tags);
+      li.append(
+        el('div', 'who', c.caller + ' \u00b7 ' + new Date(c.start).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })),
+        what,
+      );
+      return li;
+    });
+    if (naughty.length) $('naughty').replaceChildren(...naughty);
 
     const counts = {};
     for (const c of blocked) for (const t of c.tactics) counts[t] = (counts[t] || 0) + 1;
@@ -292,7 +321,7 @@
     $('verdict-tags').replaceChildren(...tags.map((t) => el('span', '', t)));
     requestAnimationFrame(() => v.classList.add('show'));
     ElfFx.burst(kind === 'naughty' ? 'coal' : 'snow');
-    ElfFx.play(kind);
+    playFx(kind);
   }
 
   const live = {
@@ -314,7 +343,6 @@
       setState(roasting ? 'Roasting' : e.who === 'elf' ? 'Talking' : 'Listening');
     },
     verify(e) {
-      ElfFx.play('check');
       if (e.match) {
         setCheck('good', '1Password: safe word match');
         face('glad');
@@ -350,10 +378,15 @@
     $('grandma').className = e.online ? 'on' : '';
   }
 
-  $('sound').onclick = async () => {
-    await ElfFx.enableSound();
-    ElfFx.play('check');
-    $('sound').classList.add('on');
+  // Browsers only allow audio after a click, so sound starts off.
+  let soundOn = false;
+  const playFx = (kind) => { if (soundOn) ElfFx.play(kind); };
+  $('sound').onclick = () => {
+    soundOn = !soundOn;
+    $('sound').classList.toggle('on', soundOn);
+    $('sound').textContent = soundOn ? 'Sound on' : 'Sound off';
+    $('sound').setAttribute('aria-pressed', String(soundOn));
+    if (soundOn) Promise.resolve(ElfFx.enableSound()).then(() => ElfFx.play('check')).catch(() => {});
   };
 
   fetch('/call-url').then((r) => r.json()).then(({ url }) => {
