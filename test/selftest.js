@@ -58,7 +58,7 @@ mock.on('connection', (ws) => {
     family: [
       () => tool('verify_safe_word', { phrase: 'um purple reindeer pancakes' }),
       (out) => { assert.deepEqual(out, { match: true }); tool('connect_to_grandma', {}); },
-      (out) => { assert.equal(out.ok, true); say('Putting you through to Grandma now.'); },
+      (out) => { assert.equal(out.ok, false); assert.equal(out.passkey_required,true); say('Use your family passkey.'); },
     ],
   };
   ws.on('message', (raw) => {
@@ -118,7 +118,7 @@ async function placeCall(callSid, audio) {
 }
 
 assert.equal(await placeCall('CA_scammer', 'U0NBTQ=='), 'scam');
-assert.equal(await placeCall('CA_family', 'RkFNSUxZ'), 'connected');
+assert.equal(await placeCall('CA_family', 'RkFNSUxZ'), 'passkey_required');
 
 assert.equal(guardianAlerts.length, 0, 'phone calls do not trigger browser alerts');
 
@@ -170,5 +170,5 @@ assert.deepEqual(scam.tactics, ['urgency', 'gift cards']);
 
 await app.close();
 mock.close();
-console.log('All checks passed: scammer blocked, family connected, no secrets leaked.');
+console.log('All checks passed: scammer blocked, word alone blocked, no secrets leaked.');
 process.exit(0);

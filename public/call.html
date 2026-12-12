@@ -23,7 +23,7 @@
   <div class="hero">
     <p class="eyebrow">Screened by an elf</p>
     <h1>Call Grandma.</h1>
-    <p class="sub">Family knows the safe word. Everyone else meets Jingle.</p>
+    <p class="sub">A family passkey rings Grandma. Jingle can screen calls but cannot connect you.</p>
     <div class="rule"></div>
   </div>
   <div class="panel stage">
@@ -34,11 +34,13 @@
     </div>
   </div>
   <div class="actions">
-    <button id="dial" class="btn dark big">Call Grandma</button>
+    <button id="family" class="btn dark big"></button>
+    <button id="dial" class="btn plain big">Talk to Jingle</button>
     <button id="hang" class="btn danger big plain">Hang up</button>
   </div>
-  <footer>Grok is on the line. The safe word stays in 1Password.</footer>
+  <footer>Jingle sends spoken audio to Grok. Passkey calls skip Grok.</footer>
 </div>
+<script src="/passkeys.js"></script>
 <script src="/audio.js"></script>
 <script src="/wave.js"></script>
 <script>
@@ -54,14 +56,103 @@
     status.className = tone === 'good' || tone === 'bad' ? tone : '';
     if (label) state.textContent = label;
   }
+  const family=document.querySelector('#family');
+  let invite=new URLSearchParams(location.hash.slice(1)).get('invite');
+  function buttons(){
+    family.textContent=invite?'Create family passkey':'Call with passkey';
+    family.style.display='inline-flex';
+    dial.style.display=(invite || location.port==='3011')?'none':'inline-flex';
+  }
+  buttons();
+  if(invite) show('Only continue if your family gave you this private invitation.','','Enrollment');
+  family.onclick=()=>{
+    if(!window.PublicKeyCredential || !window.SimpleWebAuthnBrowser)
+      return show('Use Safari or Chrome on HTTPS or localhost.','bad','Passkeys unavailable');
+    inCall(true);
+    show('Getting a secure challenge…','','Passkey');
+    const socket=ws=new WebSocket((location.protocol==='https:'?'wss://':'ws://')+location.host+'/family-call');
+    socket.binaryType='arraybuffer';
+    let live=false;
+    const send=msg=>socket.send(JSON.stringify(msg));
+    socket.onopen=()=>send({type:'begin',invite});
+    socket.onclose=()=>{
+      if(ws!==socket)return;
+      show('Connection closed. Please try again.','bad','Offline');
+      cleanup();
+    };
+    function next(label,action){
+      family.textContent=label;
+      family.style.display='inline-flex';
+      family.onclick=async()=>{
+        family.style.display='none';
+        try { await action(); }
+        catch {
+          if(ws!==socket)return;
+          show('Check passkey or microphone permissions and try again.','bad','Cancelled');
+          cleanup();
+        }
+      };
+    }
+    socket.onmessage=async({data})=>{
+      if(ws!==socket)return;
+      if(typeof data!=='string')return live && audio?.play(data);
+      const msg=JSON.parse(data);
+      if(msg.type==='options'){
+        show(invite?'Save a passkey for '+msg.name+' in 1Password or your device.':'Choose your family passkey.','','Passkey');
+        next(invite?'Save passkey':'Verify passkey',async()=>{
+          const client=SimpleWebAuthnBrowser;
+          const run=invite?client.startRegistration:client.startAuthentication;
+          const response=await run({optionsJSON:msg.options});
+          if(ws===socket)send({type:'proof',response});
+        });
+      }
+      if(msg.type==='voice'){
+        show('Speak for five seconds. Your Mac compares your voice locally and keeps an encrypted voiceprint in memory until exit. Do not say a secret.','','Voice check');
+        next('Agree and speak',async()=>{
+          let remaining=125;
+          show('Speak naturally for five seconds…','','Sampling');
+          const mic=await ElfAudio.start(chunk=>{
+            if(ws!==socket || !remaining)return;
+            socket.send(chunk);
+            if(!--remaining){mic.stop();audio=null;show('Checking voice…','','Processing');}
+          });
+          if(ws!==socket)mic.stop();else audio=mic;
+        });
+      }
+      if(msg.type==='enrolled'){
+        invite=null;
+        history.replaceState(null,'','/call');
+        show('Passkey saved for '+msg.name+'. You can call now.','good','Enrolled');
+        cleanup();
+      }
+      if(msg.type==='verified'){
+        show('Passkey verified for '+msg.name+'. Allow the microphone to call.','good','Verified');
+        next('Ring Grandma',async()=>{
+          const mic=await ElfAudio.start(chunk=>{if(live && ws===socket && socket.readyState===1)socket.send(chunk)});
+          if(ws!==socket)return mic.stop();
+          audio=mic;
+          send({type:'ready'});
+        });
+      }
+      if(msg.type==='status'){
+        live=msg.state==='bridged';
+        show(msg.text,'good',live?'Connected':'Ringing');
+      }
+      if(msg.type==='end'){
+        show(msg.text,'','Call ended');
+        cleanup();
+      }
+    };
+  };
+  const beginFamily=family.onclick;
   function inCall(active) {
     dial.style.display = active ? 'none' : 'inline-flex';
     hang.style.display = active ? 'inline-flex' : 'none';
-    dial.textContent = 'Call again';
+    if(active)family.style.display='none';else {family.onclick=beginFamily;buttons();}
   }
   function cleanup() {
     if (audio) { audio.stop(); audio = null; }
-    if (ws) { try { ws.close(); } catch {} ws = null; }
+    if (ws) { try { ws.onclose=ws.onmessage=null; ws.close(); } catch {} ws = null; }
     inCall(false);
   }
 
@@ -96,7 +187,7 @@
       if (msg.type === 'end') {
         ended = true;
         show(msg.text, msg.outcome === 'connected' ? 'good' : 'bad', msg.outcome === 'connected' ? 'Verified' : 'Call ended');
-        setTimeout(cleanup, (audio ? audio.remainingMs() : 0) + 400);
+        const previous=ws; setTimeout(()=>{if(ws===previous)cleanup()}, (audio ? audio.remainingMs() : 0) + 400);
       }
     };
     ws.onclose = () => {

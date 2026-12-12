@@ -1,25 +1,24 @@
 # Scam-Shield Elf
 
-An elf that answers Grandma's phone. Callers must give the family safe word, which lives in 1Password. Family gets connected; scammers get roasted by Grok and added to the Naughty List.
+Only an enrolled family passkey can ring Grandma. Screened callers can talk to Jingle, but even a correct safe word cannot transfer a browser or Twilio call. Family calls bypass Grok and carry audio through the local server after Grandma answers.
 
-Built at Santa's Agenthon (1Password x Grok Bot), December 12, 2026.
+## Mac demo
 
-## Two ways to call
+1. Install Node 22+, Chrome or Safari, cloudflared, and 1Password CLI with desktop integration. Run `npm ci`. Import `scam-shield.env.template` into the 1Password Environment named `scam-shield` and fill in its values.
+2. Double-click **Grandma.command** and approve the 1Password prompt. Keep Terminal and [Grandma’s phone](http://localhost:3010/grandma) open. The launcher opens Grok Bot and starts a temporary caller-only tunnel. Browsers may silence ringing until the first interaction.
+3. Open the [private dashboard](http://localhost:3010/). Wait for the phone link. Enter a name under **Family passkeys**, then select **Create private invite**. Show the private QR only to the intended person. Whoever redeems it first can use that name. Each new invitation cancels the previous one and expires in five minutes.
+4. On the phone, scan the invitation, create the passkey and select 1Password if desired. Then choose **Call with passkey**, **Verify passkey**, and **Ring Grandma**. Grandma taps **Answer** and allows microphone access. Subsequent calls use the ordinary QR on the dashboard.
+5. Revoke access on the dashboard to prevent future logins. Public keys and labels live in the ignored local `.family-keys.json`. A new tunnel hostname requires new enrollment. For same-Mac testing choose **On this Mac** and use localhost.
 
-- **Browser call:** open `/call` on a phone (the dashboard shows a QR code), tap **Call Grandma** and talk. Grandma's phone is the `/grandma` page on another device; it only rings for callers who passed the check.
-- **Phone call:** a Twilio number whose voice webhook points at `/voice`. Needs a Twilio account that is allowed to buy a number.
+Keep the dashboard private. The public link permits anyone with the URL to use billable voice screening. Only expose the limited proxy in `scripts/phone-link.js`. Call audio is relayed by the proxy and server, without end-to-end encryption. Keep the Mac account trusted and locked when unattended.
 
-Both use the same elf, the same tools and the same 1Password check.
+## Private voice experiment
 
-## How it works
+Double-click **Voice-Local.command**. This separate localhost-only session opens port 3011 without xAI, Grok Bot, Twilio or a tunnel. Create an invitation, click **Open invitation**, and use a new passkey. Tap **Agree and speak** to provide five seconds of ordinary speech at enrollment and again after signing in. Avoid saying secrets. The encrypted speaker embedding is bound to the credential ID and held in server memory. Exit the process to discard it. The saved passkey may remain in your manager.
 
-1. Someone calls Grandma, from the browser page or by dialling the Twilio number.
-2. The call audio is streamed to this server, which relays it to Grok's realtime voice model.
-3. Grok greets the caller and asks for the family safe word.
-4. Grok calls `verify_safe_word` with what the caller said. The server compares it with the value from 1Password and answers only "match" or "no match".
-5. On a match the server connects the caller to Grandma (her `/grandma` page, or her real phone through Twilio). Otherwise Grok roasts the caller and hangs up.
+The sample is compared by cosine similarity with an experimental threshold of 0.65. This is not a liveness test. Replays or cloned voices may match, and different microphones can cause false rejections. No real-speaker accuracy testing has been performed.
 
-Grok has four tools: `verify_safe_word`, `connect_to_grandma`, `report_scam`, `end_call`. `connect_to_grandma` is refused by the server unless the safe word matched on that call, so talking Grok round does not open the door.
+For a new checkout, put [the speaker model](https://github.com/k2-fsa/sherpa-onnx/releases/download/speaker-recongition-models/3dspeaker_speech_campplus_sv_zh-cn_16k-common.onnx) at `.models/speaker.onnx` (SHA-256 `e6af4d4c444f3dab01d991bb9b7d5af98eb979e329f6c8880a19d5553561ed25`). The model is already present on the demo Mac.
 
 ## Developer tools used
 
@@ -33,7 +32,7 @@ Grok has four tools: `verify_safe_word`, `connect_to_grandma`, `report_scam`, `e
 
 | Secret | Who receives it |
 |---|---|
-| Family safe word | The server only. Grok gets match / no match. |
+| Family safe word | The server reads the reference. Grok hears any phrase spoken during screening. |
 | Grandma's phone number | The server and Twilio only |
 | xAI and Twilio credentials | The server only |
 
@@ -41,31 +40,13 @@ Grok has four tools: `verify_safe_word`, `connect_to_grandma`, `report_scam`, `e
 
 Known limits:
 
-- After a correct answer, that one Grok session has heard the right phrase. The call is transferred at once and sessions are never reused.
+- After a correct answer, that one Grok session has heard the right phrase. The server refuses transfer even after a match.
 - Matching tolerates small speech-to-text slips (roughly one letter in seven), so pick three plain, distinct words.
 - Twilio carries the call audio, as any phone carrier does.
 
-## Run it
+## Local tests
 
-Needs Node 20 or later, the 1Password app and CLI, an xAI API key and a tunnel (ngrok or cloudflared). A Twilio number is optional.
-
-1. `npm install`
-2. Import `scam-shield.env.template` into a 1Password Environment called `scam-shield`, fill in the real values there, and copy the environment ID.
-3. Start the server:
-   ```bash
-   op run --environment <environment-id> -- npm start
-   ```
-4. Start a tunnel to port 3000, for example `cloudflared tunnel --url http://localhost:3000`.
-5. Open `https://<tunnel-host>/` for the live dashboard and scan its QR code to call from a phone. Open `https://<tunnel-host>/grandma` on another device to be Grandma.
-6. Optional phone line: set the Twilio number's voice webhook to `https://<tunnel-host>/voice` (HTTP POST), or run `node scripts/set-webhook.js https://<tunnel-host>` through `op run`.
-
-## Test it without any accounts
-
-```bash
-npm test
-```
-
-This drives two calls through the real server with a pretend Grok and a pretend Twilio. It checks that a scammer is blocked after two wrong attempts, that family is connected, that a transfer is refused before verification, and that neither the safe word nor Grandma's number appears in anything sent to Grok or to the dashboard.
+Run `npm test` for screening and Guardian tests, `npm run test:browser` for virtual WebAuthn enrollment and calls, and `npm run test:voice` for the local model with generated audio and a simulated rejection. Browser tests require Chrome.
 
 ## Test it against live Grok, hands free
 

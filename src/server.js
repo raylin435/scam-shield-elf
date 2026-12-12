@@ -8,9 +8,10 @@ import formbody from '@fastify/formbody';
 import websocket from '@fastify/websocket';
 import QRCode from 'qrcode';
 import { Call, maskNumber } from './call.js';
+import { familyRoutes, localRequest } from './family.js';
 import { registerWebCalls } from './web.js';
 import { watchGuardian } from './guardian.js';
-import { guardianSender, assertSecrets, connectCallerToGrandma, hangUp, isFromTwilio, isOurAccount } from './vault.js';
+import { guardianSender, assertSecrets, hangUp, isFromTwilio, isOurAccount } from './vault.js';
 
 const DEFAULT_XAI_URL = 'wss://api.x.ai/v1/realtime?model=grok-voice-latest';
 const PAGES = { '/': 'index.html', '/call': 'call.html', '/grandma': 'grandma.html' };
@@ -48,6 +49,11 @@ export async function buildApp(options = {}) {
   }
   const tickets = new Map();
   const app = Fastify({ logger: false });
+  app.addHook('onRequest',async (req,reply)=>{
+    reply.header('X-Frame-Options','DENY');
+    if(options.familyOnly && ['/web-call','/voice','/media','/phone-host'].includes(req.url.split('?')[0]))
+      return reply.code(404).send();
+  });
   await app.register(formbody);
   await app.register(websocket);
   app.decorate('bus', bus);
@@ -80,13 +86,20 @@ export async function buildApp(options = {}) {
   // The address phones can reach: PUBLIC_HOST if set, otherwise the last
   // non-local host a request arrived on (the tunnel).
   const isLocal = (host) => /^(localhost|127\.|\[::1\]|0\.0\.0\.0)/.test(host || '');
-  let seenPublicHost = process.env.PUBLIC_HOST || null;
-  app.addHook('onRequest', async (req) => {
-    const host = req.headers['x-forwarded-host'] || req.headers.host;
-    if (!process.env.PUBLIC_HOST && host && !isLocal(host)) seenPublicHost = host;
+  let announcedHost, lastAnnouncement=0;
+  const phoneHost=()=>process.env.PUBLIC_HOST || (Date.now()-lastAnnouncement<35000 ? announcedHost : null);
+  // Only the loopback tunnel helper can announce a temporary passkey origin.
+  app.post('/phone-host', async (req, reply) => {
+    if (!localRequest(req) || req.headers.origin || req.headers['x-phone-link'] !== '1' ||
+        !/^[a-z0-9-]+\.trycloudflare\.com$/.test(req.body?.host)) return reply.code(403).send({});
+    announcedHost = req.body.host;
+    lastAnnouncement=Date.now();
+    return { ok: true };
   });
+  app.get('/passkeys.js',async (_,reply)=>reply.type('text/javascript').send(
+    await readFile(new URL('../node_modules/@simplewebauthn/browser/dist/bundle/index.umd.min.js',import.meta.url))));
   const callUrl = (req) => {
-    const host = seenPublicHost || publicHost(req);
+    const host = phoneHost() || req.headers.host;
     return `${isLocal(host) ? 'http' : 'https'}://${host}/call`;
   };
   app.get('/call-url', async (req) => ({ url: callUrl(req) }));
@@ -113,7 +126,8 @@ export async function buildApp(options = {}) {
   });
 
   // ----- browser calls -----
-  registerWebCalls(app, { bus, xaiUrl });
+  const authenticate = familyRoutes(app, phoneHost, options.familyFile ?? (dryRun ? null : undefined), options.matcher);
+  registerWebCalls(app, { bus, xaiUrl, authenticate });
 
   // ----- phone calls through Twilio -----
 
@@ -184,7 +198,6 @@ export async function buildApp(options = {}) {
             this.onPlayed = fn;
             send({ event: 'mark', streamSid, mark: { name: 'final' } });
           },
-          transfer: () => (dryRun ? null : connectCallerToGrandma(callSid)),
           hangUp: () => (dryRun ? null : hangUp(callSid)),
         };
         call = new Call({ line, callId: callSid, caller: maskNumber(custom.caller), bus, xaiUrl });
