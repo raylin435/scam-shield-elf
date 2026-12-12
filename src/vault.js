@@ -149,6 +149,10 @@ export async function pointNumbersAt(voiceUrl) {
   return numbers.map((n) => n.phone_number);
 }
 
+export function isOurAccount(accountSid) {
+  return Boolean(accountSid) && accountSid === process.env.TWILIO_ACCOUNT_SID;
+}
+
 // Confirms a webhook really came from Twilio (X-Twilio-Signature).
 export function isFromTwilio(url, params, signature) {
   if (!signature) return false;

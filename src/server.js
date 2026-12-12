@@ -7,7 +7,7 @@ import Fastify from 'fastify';
 import formbody from '@fastify/formbody';
 import websocket from '@fastify/websocket';
 import { Call } from './call.js';
-import { assertSecrets, isFromTwilio } from './vault.js';
+import { assertSecrets, isFromTwilio, isOurAccount } from './vault.js';
 
 const DEFAULT_XAI_URL = 'wss://api.x.ai/v1/realtime?model=grok-voice-latest';
 
@@ -32,7 +32,8 @@ function makeBus() {
 export async function buildApp(options = {}) {
   const dryRun = options.dryRun ?? process.env.DRY_RUN === '1';
   const xaiUrl = options.xaiUrl || process.env.XAI_REALTIME_URL || DEFAULT_XAI_URL;
-  const checkSignature = !dryRun && process.env.SKIP_TWILIO_SIGNATURE !== '1';
+  const signatureMode = process.env.TWILIO_SIGNATURE || 'enforce';
+  const checkSignature = !dryRun && signatureMode !== 'off';
   assertSecrets({ dryRun });
 
   const bus = makeBus();
@@ -78,10 +79,19 @@ export async function buildApp(options = {}) {
     const host = publicHost(req);
     const params = req.body || {};
     if (checkSignature) {
-      const url = `https://${host}${req.url}`;
-      if (!isFromTwilio(url, params, req.headers['x-twilio-signature'])) {
-        console.warn('[voice] rejected a webhook that was not signed by Twilio');
-        return reply.code(403).send('Forbidden');
+      const signature = req.headers['x-twilio-signature'];
+      const hosts = [...new Set([host, req.headers.host, req.headers['x-forwarded-host']].filter(Boolean))];
+      const signed = hosts.some((h) => isFromTwilio(`https://${h}${req.url}`, params, signature));
+      if (!signed) {
+        const ours = isOurAccount(params.AccountSid);
+        console.warn(
+          `[voice] signature mismatch (header ${signature ? 'present' : 'missing'}, hosts tried: ${hosts.join(', ')}, ` +
+            `account ${ours ? 'matches' : 'does not match'}, fields: ${Object.keys(params).join(',')})`
+        );
+        // TWILIO_SIGNATURE=warn lets a call through when only the signature
+        // fails but the webhook names our own Twilio account. Used for trial
+        // numbers; the default is to refuse.
+        if (signatureMode !== 'warn' || !ours) return reply.code(403).send('Forbidden');
       }
     }
     // One-time ticket so only this call can open the audio stream.
