@@ -112,6 +112,7 @@ export class Call {
         if (!event.delta) break;
         this.lastAudioAt = Date.now();
         if (this.final) this.final.heardAudio = true;
+        if (this.reportedAt) this.roastHeard = true;
         {
           const audio = this.voice.push(event.delta);
           if (audio) this.line.sendAudio(audio);
@@ -186,6 +187,7 @@ export class Call {
       }
       case 'report_scam': {
         this.reported = true;
+        this.reportedAt = Date.now();
         this.emit('scam', {
           tactics: (Array.isArray(args.tactics) ? args.tactics : []).map((t) => redact(t)).slice(0, 6),
           summary: redact(args.summary || ''),
@@ -210,9 +212,16 @@ export class Call {
   }
 
   checkFinal() {
+    const now = Date.now();
+    // Safety net: once a scam is reported the call must end. If Grok roasts
+    // and then forgets to call end_call, hang up after the roast goes quiet.
+    if (this.reportedAt && !this.final) {
+      const roastOver = this.roastHeard && now - this.lastAudioAt > 4000;
+      const neverRoasted = !this.roastHeard && now - this.reportedAt > 12_000;
+      if (roastOver || neverRoasted) this.finish('hangup', 'scam reported');
+    }
     const f = this.final;
     if (!f || f.waiting) return;
-    const now = Date.now();
     const quiet = f.heardAudio && now - this.lastAudioAt > 1200;
     const waitedLongEnough = now - f.since > 3500;
     if (!quiet && !waitedLongEnough) return;
